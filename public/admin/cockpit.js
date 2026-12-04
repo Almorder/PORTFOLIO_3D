@@ -18,7 +18,12 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     ['nouveau', 'Nouvelle demande', 0.1], ['qualifie', 'Qualifiée', 0.25], ['devis', 'Devis envoyé', 0.5], ['signe', 'Signé', 1],
     ['production', 'En production', 1], ['livre', 'Livré', 1], ['paye', 'Payé', 1], ['perdu', 'Perdu', 0]
   ];
+  // Pipeline B2B (partenaires et prescripteurs) : nouveau et perdu sont communs aux deux pipelines.
+  const B2B_STAGES = [['nouveau', 'Nouveau', 0], ['contacte', 'Contacté', 0], ['discussion', 'En discussion', 0], ['partenaire', 'Partenaire actif', 0], ['perdu', 'Perdu', 0]];
   const STAGE = Object.fromEntries(STAGES.map(([id, label, p]) => [id, { label, p }]));
+  // Relation commerciale (crm_contacts.relation, voir supabase/crm_relation.sql) : client = achète, partenaire = prescripteur.
+  const RELATIONS = [['client', 'Client'], ['partenaire', 'B2B']];
+  const REL_VIEW = { client: 'clients', partenaire: 'b2b' };
   const DOC_STATUS = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', signe: 'Signé', paye: 'Payé', annule: 'Annulé' };
   const DOC_KINDS = { devis: 'Devis', contrat: 'Contrats', facture: 'Factures pro forma', droit_image: 'Droits à l’image', retractation: 'Rétractations' };
   const DOC_ONE = { devis: 'Devis', contrat: 'Contrat', facture: 'Facture pro forma', droit_image: 'Droit à l’image', retractation: 'Rétractation' };
@@ -31,6 +36,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const DOC_COLUMNS = ['title', 'contact_id', 'deal_id', 'issue_date', 'due_date', 'status', 'lines', 'total', 'paid_amount', 'paid_at', 'payment_method', 'indy_number', 'signed_at', 'template', 'data'];
   const CONTACT_COLUMNS = ['name', 'company', 'email', 'phone', 'address', 'source', 'notes'];
   const CONTACT_V2 = ['civility', 'first_name', 'last_name', 'client_type', 'siret'];
+  const CONTACT_REL = ['relation'];
   const ACOMPTE_MODELE = 40; // pourcentage écrit dans les modèles de devis et de contrat
   let OFFERS = [];
   try { OFFERS = JSON.parse(root.dataset.offers || '[]'); } catch { OFFERS = []; }
@@ -38,7 +44,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const DOCS_V = root.dataset.docs || '1';
 
   const S = { contacts: [], deals: [], docs: [], events: [], sent: [], settings: { ...DEFAULTS }, missing: false, error: '', v2: true, needsDocs: false,
-    focus: null, docFilter: '', clientFilter: '', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
+    focus: null, docFilter: '', clientFilter: '', hasRelation: true, docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
 
   // ------------------------------------------------------------ Outils
   const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -61,6 +67,18 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const fullName = c => (c ? ([c.first_name, c.last_name].filter(Boolean).join(' ').trim() || c.name || '') : '');
   const firstName = c => (c ? (c.first_name || String(c.name || '').trim().split(/\s+/)[0] || '') : '');
   const displayName = c => (c ? (c.company && fullName(c) && c.company !== fullName(c) ? `${fullName(c)} (${c.company})` : fullName(c) || c.company || '') : '');
+  const relOf = c => (c?.relation === 'partenaire' ? 'partenaire' : 'client');
+  const dealRel = d => relOf(contactOf(d?.contact_id));
+  const stagesFor = rel => (rel === 'partenaire' ? B2B_STAGES : STAGES);
+  const stageLabel = (d, stage = d?.stage) => ([...stagesFor(dealRel(d)), ...STAGES, ...B2B_STAGES].find(([id]) => id === stage) || [stage, stage])[1];
+  // Relation de l'élément ouvert (fiche affaire ou contact), pour surligner Clients ou B2B dans le menu.
+  const focusRel = view => {
+    const f = S.focus;
+    if (typeof f === 'string') return view === 'deal' ? dealRel(dealOf(f)) : relOf(contactOf(f));
+    if (f?.contact) return relOf(contactOf(f.contact));
+    return f?.rel === 'partenaire' ? 'partenaire' : 'client';
+  };
+  const clientDeals = () => S.deals.filter(d => dealRel(d) === 'client');
   const isPro = c => Boolean(c && (c.client_type ? c.client_type === 'professionnel' : c.company));
   const rate = () => ACTIVITES[S.settings.activite]?.taux ?? ACTIVITES.bic.taux;
   const sum = (list, f) => list.reduce((t, x) => t + (Number(f(x)) || 0), 0);
@@ -150,11 +168,13 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       client.from('crm_settings').select('data').eq('key', 'cockpit').maybeSingle(),
       client.from('crm_documents').select('template').limit(1),
       client.from('crm_messages').select('*').order('sent_at'),
-      client.from('crm_contacts').select('first_name').limit(1)
+      client.from('crm_contacts').select('first_name').limit(1),
+      client.from('crm_contacts').select('relation').limit(1)
     ]);
     // Requêtes 6 à 8 : vérifient que documents_schema.sql et admin_v2_schema.sql ont été exécutés.
     S.needsDocs = Boolean(res[5].error);
     S.v2 = !res[6].error && !res[7].error;
+    S.hasRelation = !res[8].error;
     const error = res.slice(0, 5).find(r => r.error)?.error;
     if (error) {
       S.missing = /does not exist|schema cache|PGRST20|42P01/i.test(`${error.code} ${error.message}`);
@@ -190,9 +210,9 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const unpaid = invoices().filter(d => d.status === 'envoye');
     const due = sum(unpaid, d => (Number(d.total) || 0) - (Number(d.paid_amount) || 0));
     const late = unpaid.filter(d => d.due_date && d.due_date < t);
-    const active = S.deals.filter(d => ['nouveau', 'qualifie', 'devis'].includes(d.stage));
-    const weighted = sum(active, d => (Number(d.amount) || 0) * STAGE[d.stage].p);
-    const signed = S.deals.filter(d => ['signe', 'production', 'livre'].includes(d.stage));
+    const active = clientDeals().filter(d => ['nouveau', 'qualifie', 'devis'].includes(d.stage));
+    const weighted = sum(active, d => (Number(d.amount) || 0) * (STAGE[d.stage]?.p || 0));
+    const signed = clientDeals().filter(d => ['signe', 'production', 'livre'].includes(d.stage));
     const toInvoice = sum(signed, d => Math.max(0, (Number(d.amount) || 0) - sum(invoices().filter(i => i.deal_id === d.id), i => i.total)));
     const dayOfYear = (new Date(`${t}T12:00:00`) - new Date(Number(year), 0, 1)) / 864e5 + 1;
     const projection = dayOfYear > 30 ? Math.round(caYear / dayOfYear * 365) : null;
@@ -202,12 +222,13 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const t = today(), items = [];
     S.deals.filter(d => !['paye', 'perdu'].includes(d.stage)).forEach(d => {
       const who = fullName(contactOf(d.contact_id)) || d.title;
-      if (d.next_action_date && d.next_action_date <= t) items.push({ type: 'Action', when: d.next_action_date, text: `${d.next_action || 'Action prévue'} : ${who}`, late: d.next_action_date < t, go: () => open('deal', d.id) });
-      else if (d.stage === 'nouveau' && !d.next_action && iso(d.created_at) <= addDays(t, -1)) items.push({ type: 'Action', when: iso(d.created_at), text: `Répondre à la demande : ${who}`, late: iso(d.created_at) <= addDays(t, -2), go: () => open('deal', d.id) });
+      const rel = dealRel(d);
+      if (d.next_action_date && d.next_action_date <= t) items.push({ type: 'Action', rel, when: d.next_action_date, text: `${d.next_action || 'Action prévue'} : ${who}`, late: d.next_action_date < t, go: () => open('deal', d.id) });
+      else if (d.stage === 'nouveau' && !d.next_action && iso(d.created_at) <= addDays(t, -1)) items.push({ type: 'Action', rel, when: iso(d.created_at), text: `Répondre à la demande : ${who}`, late: iso(d.created_at) <= addDays(t, -2), go: () => open('deal', d.id) });
     });
-    S.docs.filter(d => d.kind === 'devis' && d.status === 'envoye' && d.issue_date <= addDays(t, -S.settings.delaiRelanceDevis)).forEach(d => items.push({ type: 'Relance', when: d.issue_date, text: `Relancer le devis ${d.number} : ${fullName(contactOf(d.contact_id))}`, late: true, go: () => open('doc', d.id) }));
-    invoices().filter(d => d.status === 'envoye' && d.due_date && d.due_date < t).forEach(d => items.push({ type: 'Paiement', when: d.due_date, text: `Facture ${d.number} en retard : ${money(d.total - (d.paid_amount || 0))}`, late: true, go: () => open('doc', d.id) }));
-    S.deals.filter(d => ['signe', 'production'].includes(d.stage) && d.event_date && d.event_date >= t && !S.events.some(e => e.deal_id === d.id)).forEach(d => items.push({ type: 'Agenda', when: d.event_date, text: `Planifier dans l’agenda : ${d.title} (${shortDate(d.event_date)})`, late: false, go: () => open('event', { deal: d.id }) }));
+    S.docs.filter(d => d.kind === 'devis' && d.status === 'envoye' && d.issue_date <= addDays(t, -S.settings.delaiRelanceDevis)).forEach(d => items.push({ type: 'Relance', rel: relOf(contactOf(d.contact_id)), when: d.issue_date, text: `Relancer le devis ${d.number} : ${fullName(contactOf(d.contact_id))}`, late: true, go: () => open('doc', d.id) }));
+    invoices().filter(d => d.status === 'envoye' && d.due_date && d.due_date < t).forEach(d => items.push({ type: 'Paiement', rel: relOf(contactOf(d.contact_id)), when: d.due_date, text: `Facture ${d.number} en retard : ${money(d.total - (d.paid_amount || 0))}`, late: true, go: () => open('doc', d.id) }));
+    S.deals.filter(d => ['signe', 'production'].includes(d.stage) && d.event_date && d.event_date >= t && !S.events.some(e => e.deal_id === d.id)).forEach(d => items.push({ type: 'Agenda', rel: dealRel(d), when: d.event_date, text: `Planifier dans l’agenda : ${d.title} (${shortDate(d.event_date)})`, late: false, go: () => open('event', { deal: d.id }) }));
     return items;
   };
   const upcoming = (days = 30) => {
@@ -288,11 +309,11 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   };
   const dueMessages = () => {
     const items = [];
-    S.deals.filter(d => d.contact_id && d.stage !== 'perdu').forEach(d => {
+    S.deals.filter(d => d.contact_id && d.stage !== 'perdu' && dealRel(d) === 'client').forEach(d => {
       const c = contactOf(d.contact_id); if (!c) return;
       journey(c, d).rows.filter(r => r.state === 'now').forEach(r => {
         const m = pickMessage(r, d); if (!m) return;
-        items.push({ type: 'Message', when: d.event_date && ['j7', 'veille', 'merci'].includes(r.step.id) ? d.event_date : today(), text: `Envoyer « ${r.step.label} » à ${fullName(c)}`, late: false, go: () => open('message', { msg: m.id, contact: c.id, deal: d.id }), step: r.step.id });
+        items.push({ type: 'Message', rel: 'client', when: d.event_date && ['j7', 'veille', 'merci'].includes(r.step.id) ? d.event_date : today(), text: `Envoyer « ${r.step.label} » à ${fullName(c)}`, late: false, go: () => open('message', { msg: m.id, contact: c.id, deal: d.id }), step: r.step.id });
       });
     });
     return items;
@@ -378,10 +399,10 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     ] : [el('p', { textContent: 'Aucune période à venir.' })]);
     const pipeCard = card('Demandes en cours', [
       el('ul', { className: 'ck-pipe' }, STAGES.filter(([id]) => !['paye', 'perdu'].includes(id)).map(([id, label]) => {
-        const list = S.deals.filter(d => d.stage === id);
+        const list = clientDeals().filter(d => d.stage === id);
         return el('li', {}, [el('span', { textContent: label }), el('strong', { textContent: String(list.length) }), el('small', { textContent: money(sum(list, d => d.amount)) })]);
       })),
-      button('Ouvrir les demandes', 'admin-mini', () => go('demandes'))
+      button('Ouvrir les demandes', 'admin-mini', () => go('clients'))
     ], 'admin-card--wide');
     const shortcuts = card('Raccourcis', [el('ul', { className: 'admin-links' }, [
       ['Statistiques de visite', 'https://dash.cloudflare.com/?to=/:account/web-analytics'],
@@ -397,42 +418,61 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       el('div', { className: 'admin-stats' }, [
         stat(String(todo.length), 'actions à faire', todo.filter(x => x.late).length ? `${todo.filter(x => x.late).length} en retard` : 'aucune en retard', 'pilotage'),
         stat(money(m.due), 'à encaisser', m.late.length ? `${m.late.length} facture(s) en retard` : 'aucun retard', 'documents'),
-        stat(money(m.weighted), 'demandes pondérées', `${m.active.length} demande(s) en cours`, 'demandes'),
+        stat(money(m.weighted), 'demandes pondérées', `${m.active.length} demande(s) en cours`, 'clients'),
         stat(money(m.caYear), `encaissés en ${new Date().getFullYear()}`, `dont ${money(m.caMonth)} ce mois-ci`, 'finances')
       ]),
       el('div', { className: 'admin-grid' }, [todoCard, agendaCard, goalCard, pipeCard, urssafCard, seuilCard, shortcuts])
     ]);
   });
 
-  // Demandes (pipeline)
-  V.demandes = guard(() => {
-    const stages = STAGES.filter(([id]) => S.showLost || id !== 'perdu');
+  // Clients et B2B : relances dues, pipeline puis contacts, filtrés sur la relation du contact.
+  const dueCard = rel => {
+    const list = todoAll().filter(item => item.rel === rel);
+    return card('Relances dues', list.length
+      ? [el('ul', { className: 'ck-list ck-todo' }, list.map(item => el('li', { className: item.late ? 'is-late' : '' }, [pill(item.type, item.type === 'Message' ? 'msg' : item.late ? 'late' : ''), button(item.text, 'ck-link', item.go), el('time', { textContent: shortDate(item.when) })])))]
+      : [el('p', { className: 'admin-ok', textContent: 'Aucune relance due.' })], 'admin-card--wide ck-card-todo ck-mb');
+  };
+  const pipeline = rel => {
+    const view = REL_VIEW[rel], money_ = rel === 'client';
+    const stages = stagesFor(rel).filter(([id]) => S.showLost || id !== 'perdu');
+    const deals = S.deals.filter(d => dealRel(d) === rel);
     const t = today();
-    const board = el('div', { className: 'ck-board' }, stages.map(([id, label]) => {
-      const list = S.deals.filter(d => d.stage === id);
+    return el('div', { className: 'ck-board' }, stages.map(([id, label]) => {
+      const list = deals.filter(d => d.stage === id);
       return el('section', { className: 'ck-col' }, [
-        el('header', {}, [el('h3', { textContent: label }), el('span', { textContent: `${list.length} · ${money(sum(list, d => d.amount))}` })]),
+        el('header', {}, [el('h3', { textContent: label }), el('span', { textContent: money_ ? `${list.length} · ${money(sum(list, d => d.amount))}` : String(list.length) })]),
         ...list.map(d => {
           const contact = contactOf(d.contact_id);
           const move = el('select', { className: 'ck-move' });
           move.setAttribute('aria-label', `Étape de ${d.title}`);
-          STAGES.forEach(([sid, sl]) => move.append(el('option', { value: sid, textContent: sl, selected: sid === d.stage })));
-          move.addEventListener('change', async () => { move.disabled = true; if (await save('crm_deals', { stage: move.value }, d.id)) { go('demandes'); say(`« ${d.title} » : ${STAGE[move.value].label}.`, 'ok'); } });
+          stagesFor(rel).forEach(([sid, sl]) => move.append(el('option', { value: sid, textContent: sl, selected: sid === d.stage })));
+          move.addEventListener('change', async () => { move.disabled = true; if (await save('crm_deals', { stage: move.value }, d.id)) { go(view); say(`« ${d.title} » : ${stageLabel(d, move.value)}.`, 'ok'); } });
           const late = d.next_action_date && d.next_action_date < t;
           return el('article', { className: `ck-card${late ? ' is-late' : ''}` }, [
             button(d.title, 'ck-card__title', () => open('deal', d.id)),
-            el('p', { textContent: [fullName(contact), offerLabel(d.offer)].filter(Boolean).join(' · ') }),
-            el('p', { className: 'ck-card__meta' }, [el('strong', { textContent: money(d.amount) }), d.event_date ? el('span', { textContent: `Date : ${shortDate(d.event_date)}` }) : null]),
+            el('p', { textContent: [displayName(contact), money_ ? offerLabel(d.offer) : ''].filter(Boolean).join(' · ') }),
+            money_ ? el('p', { className: 'ck-card__meta' }, [el('strong', { textContent: money(d.amount) }), d.event_date ? el('span', { textContent: `Date : ${shortDate(d.event_date)}` }) : null]) : null,
             d.next_action ? el('p', { className: 'ck-card__next', textContent: `${d.next_action}${d.next_action_date ? ` (${shortDate(d.next_action_date)})` : ''}` }) : null,
             move
           ]);
         })
       ]);
     }));
+  };
+  const relationView = rel => guard(() => {
+    const view = REL_VIEW[rel], label = rel === 'client' ? 'Clients' : 'B2B';
+    const contacts = S.contacts.filter(c => relOf(c) === rel);
     return el('div', {}, [
-      bar2('Demandes et projets', '',
-        button(S.showLost ? 'Masquer les perdues' : 'Voir les perdues', 'admin-mini', () => { S.showLost = !S.showLost; go('demandes'); }), button('+ Nouvelle demande', 'admin-button', () => open('deal', null))),
-      board
+      bar2(label, '',
+        button(S.showLost ? 'Masquer les perdues' : 'Voir les perdues', 'admin-mini', () => { S.showLost = !S.showLost; go(view); }),
+        button(rel === 'client' ? '+ Nouveau client' : '+ Nouveau contact B2B', 'admin-mini', () => open('contact', { rel })),
+        button(rel === 'client' ? '+ Nouvelle demande' : '+ Nouvelle affaire B2B', 'admin-button', () => open('deal', { rel }))),
+      v2Notice(),
+      dueCard(rel),
+      el('h2', { className: 'ck-section-title', textContent: 'Pipeline' }),
+      pipeline(rel),
+      el('h2', { className: 'ck-section-title', textContent: `Contacts (${contacts.length})` }),
+      contactTable(rel, contacts)
     ]);
   });
 
@@ -461,7 +501,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const first = (v.first_name || '').trim(), last = (v.last_name || '').trim();
     v.name = [first, last].filter(Boolean).join(' ') || (v.name || '').trim() || (v.company || '').trim();
     if (v.siret) v.siret = String(v.siret).replace(/[^\d ]/g, '').trim() || null;
-    const allowed = S.v2 ? [...CONTACT_COLUMNS, ...CONTACT_V2] : CONTACT_COLUMNS;
+    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : [])];
     return Object.fromEntries(Object.entries(v).filter(([k]) => allowed.includes(k)).map(([k, x]) => [k, x === '' ? null : x]));
   };
 
@@ -470,10 +510,11 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const preset = deal ? {} : (S.focus || {});
     const contact = deal ? contactOf(deal.contact_id) : contactOf(preset.contact);
     const t = today();
+    const startRel = deal ? dealRel(deal) : contact ? relOf(contact) : preset.rel === 'partenaire' ? 'partenaire' : 'client';
     const dealForm = form([
       { name: 'title', label: 'Projet', required: true, full: true, placeholder: 'Ex. Mariage de Léa et Sam, juin' },
       { name: 'offer', label: 'Offre', type: 'select', options: [['', 'Non précisé'], ...OFFERS.map(o => [o.key, o.label])] },
-      { name: 'stage', label: 'Étape', type: 'select', options: STAGES.map(([id, l]) => [id, l]) },
+      { name: 'stage', label: 'Étape', type: 'select', options: stagesFor(startRel).map(([id, l]) => [id, l]) },
       { name: 'amount', label: 'Montant estimé ou signé (€)', type: 'number' },
       { name: 'event_date', label: 'Date du tournage ou de l’événement', type: 'date' },
       { name: 'next_action', label: 'Prochaine action', placeholder: 'Ex. Envoyer le devis' },
@@ -483,10 +524,20 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     ], deal || { stage: 'nouveau', next_action: 'Répondre', next_action_date: t });
     const contactPick = form([{ name: 'contact_id', label: 'Client existant', type: 'select', options: contactOptions('Aucun client'), full: true }], { contact_id: contact?.id || '' });
     const newContact = form([
+      ...(S.hasRelation ? [{ name: 'relation', label: 'Relation', type: 'select', options: RELATIONS }] : []),
       { name: 'first_name', label: 'Prénom', autocomplete: 'off' }, { name: 'last_name', label: 'Nom', autocomplete: 'off' }, { name: 'company', label: 'Entreprise (si professionnel)' },
       { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Téléphone', type: 'tel' },
       { name: 'source', label: 'Source', type: 'select', options: [['', 'Non précisée'], ...SOURCES.map(s => [s, s])] }
-    ], { source: 'Site (formulaire)' });
+    ], { source: 'Site (formulaire)', relation: startRel });
+    // Les étapes proposées suivent la relation du contact choisi (ou du nouveau contact) : pipeline client ou B2B.
+    const currentRel = () => { const id = contactPick.inputs.contact_id.value; return id ? relOf(contactOf(id)) : newContact.inputs.relation?.value === 'partenaire' ? 'partenaire' : 'client'; };
+    const syncStages = () => {
+      const sel = dealForm.inputs.stage, list = stagesFor(currentRel()), keep = list.some(([id]) => id === sel.value) ? sel.value : 'nouveau';
+      sel.replaceChildren(...list.map(([id, l]) => el('option', { value: id, textContent: l, selected: id === keep })));
+      sel.value = keep;
+    };
+    contactPick.inputs.contact_id.addEventListener('change', syncStages);
+    newContact.inputs.relation?.addEventListener('change', syncStages);
     const paste = el('textarea', { className: 'admin-input admin-input--area', rows: 5, placeholder: 'Colle ici l’email reçu (FormSubmit ou message libre) : nom, email, offre et message sont repérés automatiquement.' });
     paste.setAttribute('aria-label', 'Email de demande à analyser');
     const fill = button('Remplir la fiche', 'admin-mini', () => {
@@ -502,7 +553,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       if (!dealForm.inputs.title.value) dealForm.inputs.title.value = [offerLabel(r.offer) || r.intent || 'Demande', r.name || r.company].filter(Boolean).join(' : ');
       if (r.message) dealForm.inputs.notes.value = [dealForm.inputs.notes.value, `Message : ${r.message}`, r.budget ? `Budget indiqué : ${r.budget}` : ''].filter(Boolean).join('\n');
       const known = r.email && S.contacts.find(c => (c.email || '').toLowerCase() === r.email.toLowerCase());
-      if (known) contactPick.inputs.contact_id.value = known.id;
+      if (known) { contactPick.inputs.contact_id.value = known.id; syncStages(); }
       say(known ? `Client déjà connu : ${fullName(known)}. Fiche préremplie.` : 'Fiche préremplie : vérifie puis enregistre.', 'ok');
     });
     const submit = button(deal ? 'Enregistrer' : 'Créer la demande', 'admin-button', async () => {
@@ -511,8 +562,9 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       submit.disabled = true;
       let contactId = contactPick.read().contact_id;
       const c = newContact.read();
-      if (!contactId && (c.first_name || c.last_name || c.company)) { const created = await save('crm_contacts', contactRow({ ...c, client_type: c.company ? 'professionnel' : 'particulier' })); if (!created) { submit.disabled = false; return; } contactId = created.id; }
+      if (!contactId && (c.first_name || c.last_name || c.company)) { const created = await save('crm_contacts', contactRow({ ...c, client_type: c.company ? 'professionnel' : 'particulier', relation: c.relation || startRel })); if (!created) { submit.disabled = false; return; } contactId = created.id; }
       row.contact_id = contactId || null; row.amount = row.amount || 0;
+      if (!stagesFor(relOf(contactOf(row.contact_id) || { relation: newContact.read().relation })).some(([id]) => id === row.stage)) row.stage = 'nouveau';
       const saved = await save('crm_deals', row, deal?.id);
       submit.disabled = false;
       if (saved) { setDirty(false); open('deal', saved.id); say(deal ? 'Demande enregistrée.' : 'Demande créée.', 'ok'); }
@@ -522,8 +574,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const linkedEvents = deal ? S.events.filter(e => e.deal_id === deal.id) : [];
     const docPreset = kind => ({ kind, deal: deal.id, contact: deal.contact_id || undefined, template: kind === 'devis' ? (branchOf(deal) === 'mission' ? 'devis_mission' : 'devis_datee') : kind === 'contrat' ? (branchOf(deal) === 'mission' ? 'contrat_mission' : 'contrat_datee') : undefined });
     return el('div', {}, [
-      bar2(deal ? deal.title : 'Nouvelle demande', deal ? `${STAGE[deal.stage].label}${contact ? ` · ${fullName(contact)}` : ''}` : 'Saisis la demande, ou colle l’email reçu pour remplir la fiche.',
-        contact ? back(fullName(contact), 'contact', contact.id) : back('Demandes', 'demandes'), submit),
+      bar2(deal ? deal.title : 'Nouvelle demande', deal ? `${stageLabel(deal)}${contact ? ` · ${fullName(contact)}` : ''}` : 'Saisis la demande, ou colle l’email reçu pour remplir la fiche.',
+        contact ? back(fullName(contact), 'contact', contact.id) : back(startRel === 'partenaire' ? 'B2B' : 'Clients', REL_VIEW[startRel]), submit),
       el('div', { className: 'admin-grid' }, [
         deal ? card('Documents, messages et agenda', [
           el('div', { className: 'admin-row' }, [
@@ -539,46 +591,53 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
         ], 'admin-card--wide') : card('Coller l’email reçu', [paste, fill], 'admin-card--wide'),
         card('Projet', [dealForm.node], 'admin-card--wide'),
         card('Client', [contactPick.node, contact ? el('p', { className: 'ck-hint' }, [button(`Ouvrir la fiche de ${fullName(contact)}`, 'ck-link', () => open('contact', contact.id))]) : null, el('details', { className: 'ck-details', open: !deal && !contact }, [el('summary', { textContent: 'Ou créer un nouveau client' }), newContact.node])], 'admin-card--wide'),
-        deal ? card('Supprimer', [el('p', { className: 'ck-hint', textContent: 'Les documents liés restent enregistrés.' }), armed('Supprimer la demande', 'Confirmer la suppression', async () => { if (await remove('crm_deals', deal.id)) { setDirty(false); go('demandes'); say('Demande supprimée.', 'ok'); } })]) : null
+        deal ? card('Supprimer', [el('p', { className: 'ck-hint', textContent: 'Les documents liés restent enregistrés.' }), armed('Supprimer la demande', 'Confirmer la suppression', async () => { if (await remove('crm_deals', deal.id)) { setDirty(false); go(REL_VIEW[startRel]); say('Demande supprimée.', 'ok'); } })]) : null
       ])
     ]);
   });
 
   // Clients : liste
   const stateLabel = { sent: 'Envoyé', now: 'À envoyer maintenant', later: 'Plus tard', missed: 'Passé sans envoi', na: 'Non concerné' };
-  V.clients = guard(() => {
+  const contactTable = (rel, contacts) => {
+    const b2b = rel === 'partenaire';
     const search = el('input', { type: 'search', className: 'admin-input', placeholder: 'Rechercher un prénom, un nom, une entreprise, un email', value: S.clientFilter });
-    search.setAttribute('aria-label', 'Rechercher un client');
+    search.setAttribute('aria-label', b2b ? 'Rechercher un contact B2B' : 'Rechercher un client');
     const tbody = el('tbody');
     const render = () => {
       const q = norm(search.value.trim()); S.clientFilter = search.value;
-      const list = [...S.contacts].sort((a, b) => fullName(a).localeCompare(fullName(b), 'fr')).filter(c => !q || [fullName(c), c.company, c.email, c.phone].some(v => norm(v).includes(q)));
+      const list = [...contacts].sort((a, b) => displayName(a).localeCompare(displayName(b), 'fr')).filter(c => !q || [fullName(c), c.company, c.email, c.phone].some(v => norm(v).includes(q)));
       tbody.replaceChildren(...list.map(c => {
         const deals = S.deals.filter(d => d.contact_id === c.id);
-        const ca = sum(invoices().filter(d => d.contact_id === c.id), cashed);
-        const nx = nextFor(c);
-        return el('tr', {}, [
+        const cells = [
           el('th', { scope: 'row' }, [button(fullName(c) || c.company || 'Sans nom', 'ck-link ck-strong', () => open('contact', c.id)), c.company && c.company !== fullName(c) ? el('small', { textContent: c.company }) : null]),
           el('td', {}, [pill(isPro(c) ? 'Pro' : 'Particulier', isPro(c) ? 'pro' : '')]),
           el('td', {}, [c.email ? el('a', { href: `mailto:${c.email}`, textContent: c.email }) : null, c.phone ? el('small', {}, [el('a', { href: `tel:${c.phone.replace(/\s/g, '')}`, textContent: c.phone })]) : null]),
-          el('td', { textContent: String(deals.length) }),
-          el('td', {}, [nx ? button(nx.row.step.label, `ck-link${nx.row.state === 'now' ? ' is-now' : ''}`, () => (nx.msg ? open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id }) : open('messages', { contact: c.id }))) : null, nx ? el('small', { textContent: stateLabel[nx.row.state] }) : null]),
-          el('td', { className: 'ck-num', textContent: money(ca) })
-        ]);
+          el('td', { textContent: String(deals.length) })
+        ];
+        if (b2b) {
+          const d = activeDeal(c);
+          cells.push(el('td', {}, d?.next_action ? [button(d.next_action, `ck-link${d.next_action_date && d.next_action_date <= today() ? ' is-now' : ''}`, () => open('deal', d.id)), d.next_action_date ? el('small', { textContent: shortDate(d.next_action_date) }) : null] : []));
+          cells.push(el('td', {}, d ? [pill(stageLabel(d))] : []));
+        } else {
+          const nx = nextFor(c);
+          cells.push(el('td', {}, [nx ? button(nx.row.step.label, `ck-link${nx.row.state === 'now' ? ' is-now' : ''}`, () => (nx.msg ? open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id }) : open('messages', { contact: c.id }))) : null, nx ? el('small', { textContent: stateLabel[nx.row.state] }) : null]));
+          cells.push(el('td', { className: 'ck-num', textContent: money(sum(invoices().filter(d => d.contact_id === c.id), cashed)) }));
+        }
+        return el('tr', {}, cells);
       }));
-      if (!list.length) tbody.append(el('tr', {}, [el('td', { colSpan: 6, textContent: S.contacts.length ? 'Aucun résultat.' : 'Aucun client pour l’instant : ils se créent ici ou avec les demandes.' })]));
+      if (!list.length) tbody.append(el('tr', {}, [el('td', { colSpan: 6, textContent: contacts.length ? 'Aucun résultat.' : 'Aucun contact.' })]));
     };
     search.addEventListener('input', render); render();
-    return el('div', {}, [
-      bar2('Clients', `${S.contacts.length} client(s)`, button('+ Nouveau client', 'admin-button', () => open('contact', null))),
-      v2Notice(),
-      search,
-      el('div', { className: 'ck-table-wrap' }, [el('table', { className: 'ck-table' }, [el('thead', {}, [el('tr', {}, ['Client', 'Type', 'Coordonnées', 'Projets', 'Prochain message', 'Encaissé'].map(h => el('th', { scope: 'col', textContent: h })))]), tbody])])
-    ]);
-  });
+    const heads = ['Contact', 'Type', 'Coordonnées', 'Projets', ...(b2b ? ['Prochaine relance', 'Étape'] : ['Prochain message', 'Encaissé'])];
+    return el('div', {}, [search, el('div', { className: 'ck-table-wrap' }, [el('table', { className: 'ck-table' }, [el('thead', {}, [el('tr', {}, heads.map(h => el('th', { scope: 'col', textContent: h })))]), tbody])])]);
+  };
+  V.clients = relationView('client');
+  V.b2b = relationView('partenaire');
+  V.demandes = V.clients; // anciens liens internes vers « Demandes et projets »
 
   // Fiche client : le centre de tout ce qui concerne une personne.
   const contactFields = () => [
+    ...(S.hasRelation ? [{ name: 'relation', label: 'Relation', type: 'select', options: RELATIONS }] : []),
     { name: 'civility', label: 'Civilité (facultatif)', type: 'select', options: [['', 'Aucune'], ['Mme', 'Mme'], ['M.', 'M.']] },
     { name: 'client_type', label: 'Type de client', type: 'select', options: CLIENT_TYPES },
     { name: 'first_name', label: 'Prénom', autocomplete: 'off' }, { name: 'last_name', label: 'Nom', autocomplete: 'off' },
@@ -591,7 +650,9 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
 
   V.contact = guard(() => {
     const c = typeof S.focus === 'string' ? contactOf(S.focus) : null;
-    const values = c ? { ...c, ...(c.first_name || c.last_name ? {} : splitName(c.name)), client_type: c.client_type || (c.company ? 'professionnel' : 'particulier') } : { client_type: 'particulier' };
+    const presetRel = !c && S.focus?.rel === 'partenaire' ? 'partenaire' : 'client';
+    const values = c ? { ...c, ...(c.first_name || c.last_name ? {} : splitName(c.name)), client_type: c.client_type || (c.company ? 'professionnel' : 'particulier'), relation: relOf(c) } : { client_type: presetRel === 'partenaire' ? 'professionnel' : 'particulier', relation: presetRel };
+    const listView = REL_VIEW[c ? relOf(c) : presetRel], listLabel = (c ? relOf(c) : presetRel) === 'partenaire' ? 'B2B' : 'Clients';
     const f = form(contactFields(), values);
     f.node.addEventListener('input', () => setDirty(true));
     const submit = button(c ? 'Enregistrer la fiche' : 'Créer le client', 'admin-button', async () => {
@@ -601,7 +662,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       submit.disabled = true; const saved = await save('crm_contacts', row, c?.id); submit.disabled = false;
       if (saved) { setDirty(false); open('contact', saved.id); say('Fiche enregistrée.', 'ok'); }
     });
-    if (!c) return el('div', {}, [bar2('Nouveau client', 'Prénom et nom séparés : ils préremplissent tes documents et tes messages.', back('Clients', 'clients'), submit), v2Notice(), card('Coordonnées', [f.node], 'admin-card--wide')]);
+    if (!c) return el('div', {}, [bar2(presetRel === 'partenaire' ? 'Nouveau contact B2B' : 'Nouveau client', 'Prénom et nom séparés : ils préremplissent tes documents et tes messages.', back(listLabel, listView), submit), v2Notice(), card('Coordonnées', [f.node], 'admin-card--wide')]);
 
     const deals = S.deals.filter(d => d.contact_id === c.id);
     const docs = S.docs.filter(d => d.contact_id === c.id).sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)));
@@ -618,7 +679,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       nx?.msg ? button(`Envoyer : ${nx.row.step.label}`, `ck-quick__btn${nx.row.state === 'now' ? ' ck-quick__btn--accent' : ''}`, () => open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id })) : null
     ]);
     const coords = el('dl', { className: 'ck-coords' }, [
-      ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Adresse', c.address], ['Source', c.source]
+      ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Adresse', c.address], ['Source', c.source]
     ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [k === 'Email' ? el('a', { href: `mailto:${v}`, textContent: v }) : k === 'Téléphone' ? el('a', { href: `tel:${String(v).replace(/\s/g, '')}`, textContent: v }) : el('span', { textContent: v })])]));
     const steps = el('ol', { className: 'ck-mini-journey' }, j.rows.map(r => {
       const b = button('', `ck-mini-journey__step is-${r.state}`, () => { const m = pickMessage(r, deal); if (m) open('message', { msg: m.id, contact: c.id, deal: deal?.id }); }, `${r.step.label} : ${stateLabel[r.state]}${r.sent ? ` le ${shortDate(r.sent.sent_at)}` : ''}`);
@@ -626,7 +687,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       return el('li', {}, [b]);
     }));
     return el('div', {}, [
-      bar2(fullName(c) || c.company, [c.company && c.company !== fullName(c) ? c.company : '', isPro(c) ? 'Professionnel' : 'Particulier', deal ? `Projet en cours : ${deal.title}` : ''].filter(Boolean).join(' · '), back('Clients', 'clients')),
+      bar2(fullName(c) || c.company, [c.company && c.company !== fullName(c) ? c.company : '', isPro(c) ? 'Professionnel' : 'Particulier', deal ? `Projet en cours : ${deal.title}` : ''].filter(Boolean).join(' · '), back(listLabel, listView)),
       v2Notice(),
       quick,
       el('div', { className: 'admin-grid' }, [
@@ -636,11 +697,11 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
           actions(button('Ouvrir la carte des messages', 'admin-mini', () => open('messages', { contact: c.id, deal: deal?.id })), deal ? el('span', { className: 'ck-hint', textContent: `Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}` }) : null)
         ], 'admin-card--wide'),
         card('Coordonnées', [coords.childNodes.length ? coords : el('p', { className: 'ck-hint', textContent: 'Aucune coordonnée pour l’instant.' }), c.notes ? el('p', { className: 'ck-hint', textContent: c.notes }) : null]),
-        card('Projets', [deals.length ? el('ul', { className: 'ck-list' }, deals.map(d => el('li', {}, [button(d.title, 'ck-link', () => open('deal', d.id)), pill(STAGE[d.stage].label), d.event_date ? el('time', { textContent: shortDate(d.event_date) }) : null]))) : el('p', { className: 'ck-hint', textContent: 'Aucun projet.' }), button('+ Demande', 'admin-mini', () => open('deal', { contact: c.id }))]),
+        card('Projets', [deals.length ? el('ul', { className: 'ck-list' }, deals.map(d => el('li', {}, [button(d.title, 'ck-link', () => open('deal', d.id)), pill(stageLabel(d)), d.event_date ? el('time', { textContent: shortDate(d.event_date) }) : null]))) : el('p', { className: 'ck-hint', textContent: 'Aucun projet.' }), button('+ Demande', 'admin-mini', () => open('deal', { contact: c.id }))]),
         card('Documents', [docs.length ? el('ul', { className: 'ck-list' }, docs.map(d => el('li', {}, [pill(kindLabel(d.kind, true), `kind-${d.kind}`), button(`${d.number}${['devis', 'facture'].includes(d.kind) ? ` : ${money(d.total)}` : ''}`, 'ck-link', () => open('doc', d.id)), pill(DOC_STATUS[d.status], d.status), el('time', { textContent: shortDate(d.issue_date) })]))) : el('p', { className: 'ck-hint', textContent: 'Aucun document.' })]),
         card('Messages envoyés', [sent.length ? el('ol', { className: 'ck-list ck-sent' }, sent.map(m => el('li', {}, [el('time', { textContent: shortDate(m.sent_at) }), el('span', { textContent: msgById(m.message_id)?.label || m.message_id }), pill(CHANNELS[m.channel] || m.channel), m.deal_id && dealOf(m.deal_id) ? el('small', { textContent: dealOf(m.deal_id).title }) : null, m.note ? el('small', { textContent: m.note }) : null]))) : el('p', { className: 'ck-hint', textContent: S.v2 ? 'Aucun message marqué comme envoyé.' : 'Le suivi des messages s’active avec admin_v2_schema.sql.' })]),
         card('Modifier la fiche', [f.node, actions(submit)], 'admin-card--wide'),
-        card('Supprimer', [el('p', { className: 'ck-hint', textContent: 'Les projets et documents restent enregistrés, sans client associé ; l’historique des messages est effacé. À faire si la personne demande l’effacement de ses données.' }), armed('Supprimer le client', 'Confirmer la suppression', async () => { if (await remove('crm_contacts', c.id)) { setDirty(false); go('clients'); say('Client supprimé.', 'ok'); } })])
+        card('Supprimer', [el('p', { className: 'ck-hint', textContent: 'Les projets et documents restent enregistrés, sans client associé ; l’historique des messages est effacé. À faire si la personne demande l’effacement de ses données.' }), armed('Supprimer le client', 'Confirmer la suppression', async () => { if (await remove('crm_contacts', c.id)) { setDirty(false); go(listView); say('Client supprimé.', 'ok'); } })])
       ])
     ]);
   });
@@ -692,7 +753,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
           ...[...deals.entries()].map(([dk, docs]) => {
             const deal = dealOf(dk);
             return el('section', { className: 'nd-project' }, [
-              el('h4', {}, [deal ? button(deal.title, 'ck-link', () => open('deal', deal.id)) : el('span', { textContent: 'Hors projet' }), deal ? pill(STAGE[deal.stage].label) : null]),
+              el('h4', {}, [deal ? button(deal.title, 'ck-link', () => open('deal', deal.id)) : el('span', { textContent: 'Hors projet' }), deal ? pill(stageLabel(deal)) : null]),
               el('ul', { className: 'nd-rows' }, docs.sort((a, b) => String(b.issue_date).localeCompare(String(a.issue_date)) || String(b.number).localeCompare(String(a.number))).map(row))
             ]);
           })
@@ -1199,7 +1260,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return el('div', {}, [
       bar2('Messages', '', contact ? back(fullName(contact), 'contact', contact.id) : null),
       v2Notice(),
-      card('Pour quel client ?', [pick.node, contact ? el('p', { className: 'ck-hint', textContent: `${deal ? `Projet : ${deal.title} (${STAGE[deal.stage].label}). ` : 'Aucun projet en cours. '}Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}.` }) : null], 'admin-card--wide ck-mb'),
+      card('Pour quel client ?', [pick.node, contact ? el('p', { className: 'ck-hint', textContent: `${deal ? `Projet : ${deal.title} (${stageLabel(deal)}). ` : 'Aucun projet en cours. '}Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}.` }) : null], 'admin-card--wide ck-mb'),
       contact ? legend : null,
       tree,
       library
@@ -1428,7 +1489,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const hit = (...v) => v.some(x => norm(x).includes(n));
     const out = [];
     S.contacts.filter(c => hit(fullName(c), c.name, c.company, c.email, c.phone)).forEach(c => out.push({ kind: 'Client', label: displayName(c), sub: [c.email, c.phone].filter(Boolean).join(' · '), go: () => open('contact', c.id) }));
-    S.deals.filter(d => hit(d.title)).forEach(d => out.push({ kind: 'Projet', label: d.title, sub: [fullName(contactOf(d.contact_id)), STAGE[d.stage]?.label].filter(Boolean).join(' · '), go: () => open('deal', d.id) }));
+    S.deals.filter(d => hit(d.title)).forEach(d => out.push({ kind: 'Projet', label: d.title, sub: [fullName(contactOf(d.contact_id)), stageLabel(d)].filter(Boolean).join(' · '), go: () => open('deal', d.id) }));
     S.docs.filter(d => hit(d.number, d.title, d.data?.NomPersonne, d.indy_number)).forEach(d => out.push({ kind: kindLabel(d.kind, true), label: `${d.number}${d.title ? ` : ${d.title}` : ''}`, sub: [fullName(contactOf(d.contact_id)), DOC_STATUS[d.status]].filter(Boolean).join(' · '), go: () => open('doc', d.id) }));
     S.events.filter(e => hit(e.title, e.location)).forEach(e => out.push({ kind: 'Agenda', label: e.title, sub: shortDate(e.starts_at), go: () => open('event', e.id) }));
     return out.slice(0, 8);
@@ -1438,14 +1499,16 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     sections: [
       { id: 'pilotage', label: 'Pilotage', group: 'Activité' },
       { id: 'clients', label: 'Clients', group: 'Activité' },
-      { id: 'demandes', label: 'Demandes et projets', group: 'Activité' },
+      { id: 'b2b', label: 'B2B', group: 'Activité' },
       { id: 'documents', label: 'Documents', group: 'Activité' },
       { id: 'messages', label: 'Messages', group: 'Activité' },
       { id: 'agenda', label: 'Agenda', group: 'Activité' },
       { id: 'finances', label: 'Finances', group: 'Activité' }
     ],
     footer: [{ id: 'reglages', label: 'Réglages', group: 'Réglages' }],
-    parent: { deal: 'demandes', contact: 'clients', doc: 'documents', newdoc: 'documents', event: 'agenda', message: 'messages' },
+    // Rubrique du menu à surligner : la fiche d'un contact ou d'une affaire B2B surligne B2B.
+    parent: { get deal() { return REL_VIEW[focusRel('deal')]; }, get contact() { return REL_VIEW[focusRel('contact')]; },
+      demandes: 'clients', doc: 'documents', newdoc: 'documents', event: 'agenda', message: 'messages' },
     views: V,
     load,
     search,
