@@ -1672,6 +1672,11 @@ body.page-work .video-showcase h2{font-family:var(--serif);font-weight:500;lette
 .ck-bullets{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.5}
 .ck-mb{margin-bottom:14px}
 .ck-section-title{margin:28px 0 10px;font-family:var(--ui,"Syne",sans-serif);font-size:18px}
+.tp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.tp-item{display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:16px;background:rgba(255,255,255,.66)}
+.tp-item__title{margin:0;font-family:var(--ui,"Syne",sans-serif);font-size:15px}
+.tp-item__body{margin:0;flex:1;white-space:pre-wrap;font-size:14px;line-height:1.55}
+.tp-item .admin-row{margin-top:auto}
 .ck-year{flex:0 0 auto;width:auto}
 .ck-agenda{display:grid;gap:22px}
 .ck-agenda h3{margin:0 0 6px;font:500 24px/1 var(--serif,serif);text-transform:capitalize}

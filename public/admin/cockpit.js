@@ -24,6 +24,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   // Relation commerciale (crm_contacts.relation, voir supabase/crm_relation.sql) : client = achète, partenaire = prescripteur.
   const RELATIONS = [['client', 'Client'], ['partenaire', 'B2B']];
   const REL_VIEW = { client: 'clients', partenaire: 'b2b' };
+  const TREES = [['client', 'Clients'], ['partenaire', 'B2B']];
   const DOC_STATUS = { brouillon: 'Brouillon', envoye: 'Envoyé', accepte: 'Accepté', refuse: 'Refusé', signe: 'Signé', paye: 'Payé', annule: 'Annulé' };
   const DOC_KINDS = { devis: 'Devis', contrat: 'Contrats', facture: 'Factures pro forma', droit_image: 'Droits à l’image', retractation: 'Rétractations' };
   const DOC_ONE = { devis: 'Devis', contrat: 'Contrat', facture: 'Facture pro forma', droit_image: 'Droit à l’image', retractation: 'Rétractation' };
@@ -44,7 +45,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const DOCS_V = root.dataset.docs || '1';
 
   const S = { contacts: [], deals: [], docs: [], events: [], sent: [], settings: { ...DEFAULTS }, missing: false, error: '', v2: true, needsDocs: false,
-    focus: null, docFilter: '', clientFilter: '', hasRelation: true, docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
+    focus: null, docFilter: '', clientFilter: '', hasRelation: true, templates: [], hasTemplates: true, msgTree: 'client', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
 
   // ------------------------------------------------------------ Outils
   const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -169,12 +170,15 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       client.from('crm_documents').select('template').limit(1),
       client.from('crm_messages').select('*').order('sent_at'),
       client.from('crm_contacts').select('first_name').limit(1),
-      client.from('crm_contacts').select('relation').limit(1)
+      client.from('crm_contacts').select('relation').limit(1),
+      client.from('crm_templates').select('*').order('position')
     ]);
     // Requêtes 6 à 8 : vérifient que documents_schema.sql et admin_v2_schema.sql ont été exécutés.
     S.needsDocs = Boolean(res[5].error);
     S.v2 = !res[6].error && !res[7].error;
     S.hasRelation = !res[8].error;
+    S.hasTemplates = !res[9].error;
+    S.templates = res[9].data || [];
     const error = res.slice(0, 5).find(r => r.error)?.error;
     if (error) {
       S.missing = /does not exist|schema cache|PGRST20|42P01/i.test(`${error.code} ${error.message}`);
@@ -1221,17 +1225,49 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     );
     return b;
   };
+  // Modèles stockés en base (crm_templates), rangés par arbre (Clients, B2B) puis par catégorie.
+  // [Prénom] est remplacé par le prénom du contact choisi ; sans contact, le crochet reste visible.
+  const fillName = (text, contact) => { const n = firstName(contact); return n ? String(text || '').split('[Prénom]').join(n) : String(text || ''); };
+  const templateTree = (tree, contact) => {
+    const list = S.templates.filter(t => t.tree === tree).sort((a, b) => (a.position - b.position) || String(a.title).localeCompare(String(b.title), 'fr'));
+    const cats = [...new Set(list.map(t => t.category || ''))];
+    if (!list.length) return [el('p', { className: 'admin-ok', textContent: 'Aucun modèle.' })];
+    return cats.map(cat => el('section', { className: 'tp-cat' }, [
+      el('h2', { className: 'ck-section-title', textContent: cat || 'Sans catégorie' }),
+      el('div', { className: 'tp-list' }, list.filter(t => (t.category || '') === cat).map(t => {
+        const text = fillName(t.body, contact);
+        const copy = button('Copier', 'admin-button', async () => { try { await navigator.clipboard.writeText(text); say(`« ${t.title} » copié.`, 'ok'); } catch { say('Copie impossible : sélectionne le texte.', 'warn'); } });
+        copy.disabled = !text;
+        return el('article', { className: 'tp-item' }, [
+          el('h3', { className: 'tp-item__title', textContent: t.title }),
+          text ? el('p', { className: 'tp-item__body', textContent: text }) : pill('Texte à coller', 'late'),
+          actions(copy, button('Modifier', 'admin-mini', () => open('template', t.id)))
+        ]);
+      }))
+    ]));
+  };
+
   V.messages = guard(() => {
     const f = isObj(S.focus) ? S.focus : (typeof S.focus === 'string' ? { deal: S.focus } : {});
     let deal = dealOf(f.deal);
-    const contact = contactOf(f.contact || deal?.contact_id);
-    if (contact && !deal) deal = activeDeal(contact);
+    let contact = contactOf(f.contact || deal?.contact_id);
+    if (contact) S.msgTree = relOf(contact); else if (f.tree) S.msgTree = f.tree === 'partenaire' ? 'partenaire' : 'client';
+    const tree = S.msgTree;
+    if (contact && !deal && tree === 'client') deal = activeDeal(contact);
+    const tabs = el('div', { className: 'ck-tabs ck-mb' }, TREES.map(([id, label]) => { const b = button(label, 'ck-tab', () => open('messages', { tree: id })); b.setAttribute('aria-pressed', String(id === tree)); return b; }));
     const pick = form([
-      { name: 'contact', label: 'Client', type: 'select', options: contactOptions('Aucun : voir la carte seule') },
-      { name: 'deal', label: 'Projet', type: 'select', options: [['', 'Projet en cours'], ...S.deals.filter(d => contact && d.contact_id === contact.id).map(d => [d.id, d.title])] }
+      { name: 'contact', label: 'Contact', type: 'select', options: [['', 'Aucun'], ...[...S.contacts].filter(c => relOf(c) === tree).sort((a, b) => displayName(a).localeCompare(displayName(b), 'fr')).map(c => [c.id, displayName(c)])] },
+      ...(tree === 'client' ? [{ name: 'deal', label: 'Projet', type: 'select', options: [['', 'Projet en cours'], ...S.deals.filter(d => contact && d.contact_id === contact.id).map(d => [d.id, d.title])] }] : [])
     ], { contact: contact?.id || '', deal: deal?.id || '' });
-    pick.inputs.contact.addEventListener('change', () => open('messages', { contact: pick.inputs.contact.value || undefined }));
-    pick.inputs.deal.addEventListener('change', () => open('messages', { contact: contact?.id, deal: pick.inputs.deal.value || undefined }));
+    pick.inputs.contact.addEventListener('change', () => open('messages', { tree, contact: pick.inputs.contact.value || undefined }));
+    pick.inputs.deal?.addEventListener('change', () => open('messages', { tree, contact: contact?.id, deal: pick.inputs.deal.value || undefined }));
+    const head = [
+      bar2('Messages', '', contact ? back(fullName(contact), 'contact', contact.id) : null, S.hasTemplates ? button('+ Modèle', 'admin-button', () => open('template', { tree })) : null),
+      tabs,
+      card('Contact', [pick.node], 'admin-card--wide ck-mb'),
+      ...(S.hasTemplates ? templateTree(tree, contact) : [card('Modèles', [setupStep('crm_templates.sql')], 'admin-card--wide')])
+    ];
+    if (tree !== 'client') return el('div', {}, head);
     const j = journey(contact, deal);
     const R = Object.fromEntries(j.rows.map(r => [r.step.id, r]));
     const lane = (title, nodes, active) => el('div', { className: `jm-lane${active ? ' is-active' : ''}` }, [el('p', { className: 'jm-lane__title', textContent: title }), ...nodes]);
@@ -1240,7 +1276,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const devisRow = R.devis;
     const datee = devisMsgs('02a-devis-contrat-prestation-datee'), mission = devisMsgs('02b-devis-contrat-mission-continue');
     const branchState = b => (devisRow.state === 'na' || devisRow.state === 'sent' ? devisRow : { ...devisRow, state: contact && j.branch !== b ? 'na' : devisRow.state });
-    const tree = el('ol', { className: 'jm-tree' }, [
+    const jtree = el('ol', { className: 'jm-tree' }, [
       shared('contact'),
       el('li', { className: 'jm-row jm-row--fork' }, [
         lane('Prestation datée', [stepCard(branchState('datee'), contact, deal, { msg: datee[0], msgs: datee, title: 'Devis et contrat', when: datee[0]?.when, why: datee[0]?.why })], j.branch === 'datee'),
@@ -1258,12 +1294,44 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       ...MSG().steps.map(step => el('section', {}, [el('h4', { textContent: step.label }), el('ul', { className: 'ck-list' }, MSG().messages.filter(m => m.step === step.id).map(m => el('li', {}, [button(m.label, 'ck-link', () => open('message', { msg: m.id, contact: contact?.id, deal: deal?.id })), pill(CHANNELS[m.channel], `ch-${m.channel}`), m.branch ? pill(m.branch === 'datee' ? 'Prestation datée' : 'Mission continue') : null, el('small', { textContent: m.when })])))]))]);
     const legend = el('ul', { className: 'jm-legend' }, ['now', 'sent', 'later', 'missed', 'na'].map(k => el('li', { className: `is-${k}` }, [el('span', { className: 'ck-dot' }), el('span', { textContent: stateLabel[k] })])));
     return el('div', {}, [
-      bar2('Messages', '', contact ? back(fullName(contact), 'contact', contact.id) : null),
+      ...head,
       v2Notice(),
-      card('Pour quel client ?', [pick.node, contact ? el('p', { className: 'ck-hint', textContent: `${deal ? `Projet : ${deal.title} (${stageLabel(deal)}). ` : 'Aucun projet en cours. '}Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}.` }) : null], 'admin-card--wide ck-mb'),
+      el('h2', { className: 'ck-section-title', textContent: 'Parcours client' }),
       contact ? legend : null,
-      tree,
+      jtree,
       library
+    ]);
+  });
+
+  // Modèle de message : créer, modifier, supprimer (table crm_templates).
+  V.template = guard(() => {
+    const t = typeof S.focus === 'string' ? S.templates.find(x => x.id === S.focus) : null;
+    const tree = t?.tree || (S.focus?.tree === 'partenaire' ? 'partenaire' : 'client');
+    const f = form([
+      { name: 'tree', label: 'Arbre', type: 'select', options: TREES },
+      { name: 'category', label: 'Catégorie' },
+      { name: 'title', label: 'Titre', required: true, full: true },
+      { name: 'body', label: 'Texte', type: 'textarea', rows: 14, full: true }
+    ], t || { tree, category: S.templates.find(x => x.tree === tree)?.category || '' });
+    const cats = el('datalist', { id: 'tp-cats' }, [...new Set(S.templates.map(x => x.category).filter(Boolean))].map(c => el('option', { value: c })));
+    f.inputs.category.setAttribute('list', 'tp-cats');
+    f.node.addEventListener('input', () => setDirty(true));
+    const submit = button(t ? 'Enregistrer' : 'Créer le modèle', 'admin-button', async () => {
+      const v = f.read();
+      if (!v.title) return say('Donne un titre au modèle.', 'warn');
+      // Texte gardé tel quel (espaces et retours à la ligne compris) : seuls les bords sont nettoyés.
+      const row = { tree: v.tree === 'partenaire' ? 'partenaire' : 'client', category: v.category || '', title: v.title, body: f.inputs.body.value.trim() };
+      if (t) row.updated_at = new Date().toISOString();
+      else row.position = Math.max(0, ...S.templates.filter(x => x.tree === row.tree).map(x => x.position)) + 1;
+      submit.disabled = true; const saved = await save('crm_templates', row, t?.id); submit.disabled = false;
+      if (saved) { setDirty(false); open('messages', { tree: saved.tree }); say(t ? 'Modèle enregistré.' : 'Modèle créé.', 'ok'); }
+    });
+    return el('div', {}, [
+      bar2(t ? t.title : 'Nouveau modèle', '', back('Messages', 'messages', { tree }), submit),
+      el('div', { className: 'admin-grid' }, [
+        card('Modèle', [f.node, cats], 'admin-card--wide'),
+        t ? card('Supprimer', [armed('Supprimer le modèle', 'Confirmer la suppression', async () => { if (await remove('crm_templates', t.id)) { setDirty(false); open('messages', { tree }); say('Modèle supprimé.', 'ok'); } })]) : null
+      ])
     ]);
   });
 
@@ -1508,7 +1576,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     footer: [{ id: 'reglages', label: 'Réglages', group: 'Réglages' }],
     // Rubrique du menu à surligner : la fiche d'un contact ou d'une affaire B2B surligne B2B.
     parent: { get deal() { return REL_VIEW[focusRel('deal')]; }, get contact() { return REL_VIEW[focusRel('contact')]; },
-      demandes: 'clients', doc: 'documents', newdoc: 'documents', event: 'agenda', message: 'messages' },
+      demandes: 'clients', template: 'messages', doc: 'documents', newdoc: 'documents', event: 'agenda', message: 'messages' },
     views: V,
     load,
     search,
