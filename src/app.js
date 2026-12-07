@@ -2,6 +2,8 @@ const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const clamp = (v,min=0,max=1)=>Math.max(min,Math.min(max,v));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Vidéos autorisées dans les lecteurs : fichiers copiés sur le site, ou films hébergés sur media.nolanarc.com (Cloudflare R2).
+const SITE_VIDEO=/^(?:\/assets\/video\/site\/[a-z0-9-]+|https:\/\/media\.nolanarc\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,120})\.(mp4|mov|webm)$/i;
 const showcaseState=new WeakMap();
 
 // Logo Preloader: minimal branded entrance on Home only.
@@ -429,7 +431,7 @@ $$('[data-hero-file]').forEach(video=>{
   const sync=()=>{ if(!current) return; if(visible&&!document.hidden) video.play().catch(()=>{}); else video.pause(); };
   const load=()=>{
     const src=pick();
-    if(!src||!/^\/assets\/video\/site\/[a-z0-9-]+\.(mp4|mov|webm)$/.test(src)||src===current){ if(!src){ video.removeAttribute('src'); current=''; media?.classList.remove('is-video-ready'); } return; }
+    if(!src||!SITE_VIDEO.test(src)||src===current){ if(!src){ video.removeAttribute('src'); current=''; media?.classList.remove('is-video-ready'); } return; }
     media?.classList.remove('is-video-ready'); current=src;
     const poster=$('.v16-hero__poster',media)?.currentSrc; if(poster) video.poster=poster; // même image que l'affiche : rien ne clignote
     video.src=src; video.load(); sync();
@@ -614,7 +616,7 @@ $$('[data-video-file]').forEach(card=>{
   $('[data-load-file]',card)?.addEventListener('click',()=>{
     if(card.classList.contains('is-playing')) return;
     const src=card.dataset.videoSrc||'';
-    if(!/^\/assets\/video\/site\/[a-z0-9-]+\.(mp4|mov|webm)$/.test(src)) return;
+    if(!SITE_VIDEO.test(src)) return;
     const video=document.createElement('video');
     video.src=src; video.controls=true; video.playsInline=true; video.preload='auto';
     video.setAttribute('aria-label',card.dataset.postTitle||'Vidéo');
@@ -1324,7 +1326,7 @@ $$('[data-cat-viewer]').forEach(viewer=>{
     // Format du média (largeur / hauteur publiées, comme dans la grille) : la visionneuse le garde entier.
     stage.style.setProperty('--ar',String(Number(b.closest('.cat-item')?.dataset.ratio)||16/9));
     if(kind==='photo'&&/^\/assets\//.test(src)) return [backdrop(src),el('img',{className:'cat-viewer__media',src,alt:b.dataset.alt||'',decoding:'async'})].filter(Boolean);
-    if(kind==='file'&&/^\/assets\/video\/site\/[a-z0-9-]+\.(mp4|mov|webm)$/.test(src)){ const v=el('video',{className:'cat-viewer__media',src,controls:true,playsInline:true,autoplay:true}); if(/^\/assets\//.test(poster)) v.poster=poster; v.setAttribute('aria-label',b.dataset.title||'Vidéo'); return [backdrop(poster),v].filter(Boolean); }
+    if(kind==='file'&&SITE_VIDEO.test(src)){ const v=el('video',{className:'cat-viewer__media',src,controls:true,playsInline:true,autoplay:true}); if(/^\/assets\//.test(poster)) v.poster=poster; v.setAttribute('aria-label',b.dataset.title||'Vidéo'); return [backdrop(poster),v].filter(Boolean); }
     if(kind==='instagram'&&/^[A-Za-z0-9_-]+$/.test(b.dataset.postId||'')){
       const f=el('iframe',{className:'cat-viewer__ig',src:`https://www.instagram.com/p/${b.dataset.postId}/embed/`,title:`${b.dataset.title||'Publication'} | Instagram`,allowFullscreen:true,referrerPolicy:'strict-origin-when-cross-origin'});
       return [backdrop(poster),f].filter(Boolean); }

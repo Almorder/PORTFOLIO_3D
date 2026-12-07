@@ -82,7 +82,16 @@ const link = value => { const v = String(value || '').trim(); return /^\/(?!\/)[
 const VIDEO_EXT = { mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' };
 const MAX_VIDEO = 50 * 1024 * 1024;
 const VIDEO_PATH = '/assets/video/site/';
+// Fichier vidéo d'un projet : envoyé depuis l'admin (copié sur le site) ou hébergé sur media.nolanarc.com
+// (champ r2 = nom du fichier dans le bucket, jamais copié : Cloudflare Pages refuse les fichiers de plus de 25 Mo).
+const R2_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(mp4|webm)$/i;
 const videoFileOf = v => {
+  if (v && 'r2' in v) {
+    const name = String(v.r2 || '').trim(), width = dim(v?.width), height = dim(v?.height);
+    if (!R2_FILE.test(name) || !width || !height) return null;
+    const ext = name.split('.').pop().toLowerCase();
+    return { r2: name, ext, type: VIDEO_EXT[ext], src: mediaUrl(name), width, height, duration: Math.max(0, Math.min(3600, Math.round(Number(v.duration) || 0))) };
+  }
   const ext = String(v?.ext || ''), width = dim(v?.width), height = dim(v?.height);
   if (!validId(v?.id) || !VIDEO_EXT[ext] || !width || !height || (Number(v?.bytes) || 0) > MAX_VIDEO) return null;
   return { id: v.id, ext, type: VIDEO_EXT[ext], src: `${VIDEO_PATH}${v.id}.${ext}`, width, height, duration: Math.max(0, Math.min(3600, Math.round(Number(v.duration) || 0))) };
@@ -255,6 +264,8 @@ async function liveManifest() {
   const live = prepare({ items: (m.items || []).map(p => ({ ...p, visible: p.inSection ?? true, inTile: p.inTile ?? true })), tileRank: m.tileRank, tileHomeRank: m.tileHomeRank }, m.projects ?? null, social, m.images ?? null, m.testimonials ?? null, m.films ?? null);
   return { snapshot: m.snapshot || null, ...live, published: /^[a-f0-9]{16}$/.test(m.published || '') ? m.published : live.hash };
 }
+// Un fichier hébergé sur media.nolanarc.com répond-il ? (vidéos des films et des projets, jamais copiées)
+const reachable = async url => { try { const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15000) }); return res.ok; } catch { return false; } };
 const signature = (body, kind) => kind === 'webp'
   ? body.length > 12 && body.toString('latin1', 0, 4) === 'RIFF' && body.toString('latin1', 8, 12) === 'WEBP'
   : kind === 'webm' ? body.length > 4 && body.readUInt32BE(0) === 0x1a45dfa3
@@ -307,6 +318,8 @@ for (const photo of published.items) if (await copy(photo, 'Photo')) keptPhotos.
 // Vidéos : 600 Mo au total au maximum (vidéos sociales et vidéos des projets).
 let videoBytes = 0;
 const copyVideo = async (video, label) => {
+  // Vidéo hébergée sur media.nolanarc.com : rien à copier, on vérifie seulement qu'elle répond.
+  if (video.r2) { const ok = await reachable(video.src); if (!ok) console.warn(`Vidéo ${label} retirée : ${video.src} ne répond pas.`); return ok; }
   try {
     const body = await download(`${videoBase}${video.id}.${video.ext}`, video.ext === 'webm' ? 'webm' : 'mp4', MAX_VIDEO);
     if (videoBytes + body.length > 600 * 1024 * 1024) throw new Error('limite de 600 Mo de vidéos atteinte');
@@ -345,7 +358,6 @@ for (const t of published.testimonials || []) {
 }
 // Films (media.nolanarc.com) : rien n'est copié, le fichier reste sur Cloudflare R2. Un film visible dont la vidéo
 // ne répond pas est retiré (pas de page cassée) ; une affiche absente est seulement retirée de la page.
-const reachable = async url => { try { const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15000) }); return res.ok; } catch { return false; } };
 const keptFilms = published.films && [];
 for (const f of published.films || []) {
   if (!f.visible) { keptFilms.push(f); continue; }
