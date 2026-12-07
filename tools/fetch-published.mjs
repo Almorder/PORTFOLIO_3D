@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { site } from '../content/site.mjs';
 import '../public/admin/categories.js';
+import { normalizeFilms, mediaUrl } from '../content/films.mjs';
 
 // Catégories du catalogue cochées dans l'admin : gardées seulement si elles existent ; absentes, le site les déduit.
 // Place choisie dans l'admin (rubrique « Ordre ») : un entier de 1 à 999, sinon rien.
@@ -229,9 +230,10 @@ export function normalizeTestimonials(list) {
 }
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
-const prepare = (photos, projects, social = null, images = null, testimonials = null) => {
+const prepare = (photos, projects, social = null, images = null, testimonials = null, films = null) => {
   const p = normalizePhotos(photos), pr = normalizeProjects(projects), so = normalizeSocial(social), im = normalizeImages(images), te = normalizeTestimonials(testimonials);
-  return { ...p, projects: pr, social: so, images: im, testimonials: te, hash: fingerprint({ list: p.items, ...(p.tileRank ? { tileRank: p.tileRank } : {}), ...(p.tileHomeRank ? { tileHomeRank: p.tileHomeRank } : {}), projects: pr, ...(so ? { social: so } : {}), ...(im && Object.keys(im).length ? { images: im } : {}), ...(te ? { testimonials: te } : {}) }) };
+  const fi = Array.isArray(films) ? normalizeFilms(films) : null;
+  return { ...p, projects: pr, social: so, images: im, testimonials: te, films: fi, hash: fingerprint({ ...(fi && fi.length ? { films: fi } : {}), list: p.items, ...(p.tileRank ? { tileRank: p.tileRank } : {}), ...(p.tileHomeRank ? { tileHomeRank: p.tileHomeRank } : {}), projects: pr, ...(so ? { social: so } : {}), ...(im && Object.keys(im).length ? { images: im } : {}), ...(te ? { testimonials: te } : {}) }) };
 };
 
 const getJson = async (url, headers = {}) => {
@@ -242,15 +244,15 @@ const getJson = async (url, headers = {}) => {
 // Dernière version publiée depuis l'admin.
 async function latestSnapshot() {
   if (!supabaseUrl || !key) throw new Error('adresse Supabase absente');
-  const rows = await getJson(`${supabaseUrl}/rest/v1/content_snapshots?select=id,photos:content->photos,projects:content->projects,social:content->instagram,images:content->images,testimonials:content->testimonials&order=id.desc&limit=1`, { apikey: key, authorization: `Bearer ${key}` });
+  const rows = await getJson(`${supabaseUrl}/rest/v1/content_snapshots?select=id,photos:content->photos,projects:content->projects,social:content->instagram,images:content->images,testimonials:content->testimonials,films:content->films&order=id.desc&limit=1`, { apikey: key, authorization: `Bearer ${key}` });
   const r = rows[0] || {};
-  return { snapshot: r.id || null, ...prepare(r.photos, r.projects, r.social, r.images, r.testimonials) };
+  return { snapshot: r.id || null, ...prepare(r.photos, r.projects, r.social, r.images, r.testimonials, r.films) };
 }
 // Version actuellement en ligne (secours, et comparaison pour --check).
 async function liveManifest() {
   const m = await getJson(`${liveUrl}${WEB_PATH}manifest.json`);
   const social = Array.isArray(m.social) ? m.social.map(p => ({ ...p, coverImage: p.image, video: p.video })) : null;
-  const live = prepare({ items: (m.items || []).map(p => ({ ...p, visible: p.inSection ?? true, inTile: p.inTile ?? true })), tileRank: m.tileRank, tileHomeRank: m.tileHomeRank }, m.projects ?? null, social, m.images ?? null, m.testimonials ?? null);
+  const live = prepare({ items: (m.items || []).map(p => ({ ...p, visible: p.inSection ?? true, inTile: p.inTile ?? true })), tileRank: m.tileRank, tileHomeRank: m.tileHomeRank }, m.projects ?? null, social, m.images ?? null, m.testimonials ?? null, m.films ?? null);
   return { snapshot: m.snapshot || null, ...live, published: /^[a-f0-9]{16}$/.test(m.published || '') ? m.published : live.hash };
 }
 const signature = (body, kind) => kind === 'webp'
@@ -341,15 +343,27 @@ for (const t of published.testimonials || []) {
   const { photo: _, ...rest } = t;
   keptTestimonials.push({ ...rest, image, alt: image ? t.alt : '', ...(photo ? { photo } : {}) });
 }
+// Films (media.nolanarc.com) : rien n'est copié, le fichier reste sur Cloudflare R2. Un film visible dont la vidéo
+// ne répond pas est retiré (pas de page cassée) ; une affiche absente est seulement retirée de la page.
+const reachable = async url => { try { const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(15000) }); return res.ok; } catch { return false; } };
+const keptFilms = published.films && [];
+for (const f of published.films || []) {
+  if (!f.visible) { keptFilms.push(f); continue; }
+  if (!await reachable(mediaUrl(f.video))) { console.warn(`Film « ${f.title} » retiré : ${mediaUrl(f.video)} ne répond pas.`); continue; }
+  const poster = f.poster && await reachable(mediaUrl(f.poster)) ? f.poster : '';
+  if (f.poster && !poster) console.warn(`Film « ${f.title} » : affiche ${mediaUrl(f.poster)} absente, page sans affiche.`);
+  keptFilms.push({ ...f, poster });
+}
 const photos = normalizePhotos({ items: keptPhotos.map(p => ({ ...p, visible: p.inSection })), tileRank: published.tileRank, tileHomeRank: published.tileHomeRank });
 // published : empreinte de la version source, pour que --check ne relance pas sans fin si un fichier manque.
-const manifest = { snapshot: published.snapshot, published: published.published || published.hash, ...photos, projects: keptProjects, social: keptSocial, images: keptImages, testimonials: keptTestimonials };
+const manifest = { snapshot: published.snapshot, published: published.published || published.hash, ...photos, projects: keptProjects, social: keptSocial, images: keptImages, testimonials: keptTestimonials, films: keptFilms };
 const write = (file, data) => writeFile(join(root, 'content', file), JSON.stringify({ snapshot: manifest.snapshot, ...data }, null, 1) + '\n');
 await write('photos.published.json', photos);
 await write('projects.published.json', { projects: keptProjects });
 await write('social.published.json', { social: keptSocial });
 await write('images.published.json', { images: keptImages });
 await write('testimonials.published.json', { testimonials: keptTestimonials });
+await write('films.published.json', { films: keptFilms });
 await write('published.json', { published: manifest.published });
 await writeFile(join(outDir, 'manifest.json'), JSON.stringify(manifest) + '\n');
 console.log(`Publication copiée (source : ${source}${manifest.snapshot ? `, version n° ${manifest.snapshot}` : ''}) : ${photos.items.length} photo(s), ${keptProjects ? `${keptProjects.length} projet(s)` : 'projets du code'}, ${keptSocial ? `${keptSocial.length} vidéo(s) sociale(s) dont ${keptSocial.filter(p => p.video).length} fichier(s) (${Math.round(videoBytes / 1048576)} Mo)` : 'vidéos sociales du code'}, ${keptImages ? Object.keys(keptImages).length : 0} image(s) du site remplacée(s), ${keptTestimonials ? `${keptTestimonials.length} avis` : 'avis du code'}.`);

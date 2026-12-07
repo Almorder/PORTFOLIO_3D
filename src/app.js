@@ -1831,3 +1831,18 @@ if(srv){
     new IntersectionObserver(([e])=>bar.classList.toggle('is-on',e.isIntersecting),{rootMargin:'-30% 0px -20% 0px'}).observe(srv);
   }
 }
+
+// Film (/films/<adresse>/) : lecture automatique muette en boucle ; le bouton active ou coupe le son.
+// Un toucher sur l'image met en pause ou relance. Animations réduites : pas de lecture automatique, commandes natives.
+{
+  const video=$('[data-film]'), sound=$('[data-film-sound]');
+  if(video&&sound){
+    const paint=()=>{ const on=!video.muted; sound.setAttribute('aria-pressed',String(on)); sound.setAttribute('aria-label',on?'Couper le son':'Activer le son'); };
+    if(reduced){ video.removeAttribute('autoplay'); video.pause(); video.controls=true; }
+    else video.play()?.catch(()=>{ video.controls=true; });
+    sound.addEventListener('click',()=>{ video.muted=!video.muted; if(!video.muted&&video.paused) video.play()?.catch(()=>{}); paint(); });
+    video.addEventListener('click',()=>{ if(video.controls) return; if(video.paused) video.play()?.catch(()=>{}); else video.pause(); });
+    video.addEventListener('volumechange',paint);
+    paint();
+  }
+}

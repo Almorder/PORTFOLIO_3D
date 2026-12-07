@@ -6,6 +6,7 @@ import { legal } from '../content/legal.mjs';
 import { instagramPosts } from '../content/instagram.mjs';
 import { photos, tilePhotos, tileRank, tileHomeRank, MIN_PHOTOS } from '../content/photos.mjs';
 import { testimonials } from '../content/testimonials.mjs';
+import { films, mediaUrl } from '../content/films.mjs';
 import { siteImage, siteVideo } from '../content/site-images.mjs';
 import { gearBoard } from './gear.mjs';
 import { workAssets } from '../content/work-assets.mjs';
@@ -835,11 +836,29 @@ export function withdrawalPage(){
     ]});
 }
 
+// Films (content/films.mjs) : une page par film, partageable par lien. Lecture automatique muette, en boucle,
+// sur place sur mobile ; un seul bouton, pour le son. L'affiche s'affiche pendant le chargement.
+const SOUND_ICON = `<svg class="film__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="film__icon-off" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="film__icon-on" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+export function filmPages(){
+  return films.map(f => {
+    const path = `/films/${f.slug}/`, poster = f.poster ? mediaUrl(f.poster) : '';
+    const [w, h] = f.ratio.split('/').map(Number), wide = w >= h;
+    const html = head({ title:`${f.title} | Nolan Arc`, description:`${f.title} : un film réalisé par Nolan Ribeiro, vidéaste, photographe et directeur artistique en Île-de-France.`, path, bodyClass:'page-film', ...(poster ? { image:poster, imageAlt:f.title, imageWidth: wide ? '1920' : '1080', imageHeight: wide ? String(Math.round(1920*h/w)) : '1920' } : {}) }) + header() + `<main id="main-content" class="film">
+    <h1 class="film__title">${esc(f.title)}</h1>
+    <div class="film__stage" style="--film-ratio:${f.ratio}">
+      <video class="film__video" data-film src="${esc(mediaUrl(f.video))}"${poster ? ` poster="${esc(poster)}"` : ''} autoplay muted loop playsinline preload="auto" aria-label="${esc(f.title)}"></video>
+      <button class="film__sound" type="button" data-film-sound aria-pressed="false" aria-label="Activer le son">${SOUND_ICON}</button>
+    </div>
+  </main>` + footer();
+    return [`films/${f.slug}/index.html`, html, path];
+  });
+}
+
 export function adminPage(){
   return head({title:'Tableau de bord | Nolan Arc',description:'Espace d’administration réservé de nolanarc.com.',path:'/admin/',bodyClass:'page-admin'}).replace('<title>','<meta name="robots" content="noindex,nofollow">\n<title>').replace('</head>','<link rel="stylesheet" href="/admin/admin.css?v=__ADMINCSS_V__">\n</head>') + `<a class="skip-link" href="#main-content">Aller au contenu</a>
 <main id="main-content" class="admin-ui"><h1 class="admin-sr">Tableau de bord Nolan Arc</h1>
 <div class="admin-app" data-admin-app data-docs="__DOCS_V__" data-supabase-url="${esc(site.supabaseUrl)}" data-supabase-key="${esc(site.supabasePublishableKey)}" data-offers="${esc(JSON.stringify(pricing.map(o=>({key:o.key,label:o.title,from:o.from?Number(String(o.price).replace(/[^\d]/g,''))||0:0}))))}" data-business="${esc(JSON.stringify({name:site.name,legalName:site.legalName,email:site.email,siret:legal.siret}))}"><noscript><p>JavaScript est nécessaire pour cette page.</p></noscript></div>
-</main><script src="/admin/supabase.js?v=2.119.0" defer></script><script src="/admin/doc-models.js?v=__MODELS_V__" defer></script><script src="/admin/messages.js?v=__MSG_V__" defer></script><script src="/admin/cockpit.js?v=__COCKPIT_V__" defer></script><script src="/admin/cropper.js?v=__CROP_V__" defer></script><script src="/admin/categories.js?v=__CAT_V__" defer></script><script src="/admin/media.js?v=__MEDIA_V__" defer></script><script src="/admin/photos.js?v=__PHOTOS_V__" defer></script><script src="/admin/projects.js?v=__PROJECTS_V__" defer></script><script src="/admin/videos.js?v=__VIDEOS_V__" defer></script><script src="/admin/images.js?v=__IMAGES_V__" defer></script><script src="/admin/testimonials.js?v=__TESTI_V__" defer></script><script src="/admin/order.js?v=__ORDER_V__" defer></script><script src="/admin/admin.js?v=__ADMIN_V__" defer></script></body></html>`;
+</main><script src="/admin/supabase.js?v=2.119.0" defer></script><script src="/admin/doc-models.js?v=__MODELS_V__" defer></script><script src="/admin/messages.js?v=__MSG_V__" defer></script><script src="/admin/cockpit.js?v=__COCKPIT_V__" defer></script><script src="/admin/cropper.js?v=__CROP_V__" defer></script><script src="/admin/categories.js?v=__CAT_V__" defer></script><script src="/admin/media.js?v=__MEDIA_V__" defer></script><script src="/admin/photos.js?v=__PHOTOS_V__" defer></script><script src="/admin/projects.js?v=__PROJECTS_V__" defer></script><script src="/admin/videos.js?v=__VIDEOS_V__" defer></script><script src="/admin/images.js?v=__IMAGES_V__" defer></script><script src="/admin/testimonials.js?v=__TESTI_V__" defer></script><script src="/admin/films.js?v=__FILMS_V__" defer></script><script src="/admin/order.js?v=__ORDER_V__" defer></script><script src="/admin/admin.js?v=__ADMIN_V__" defer></script></body></html>`;
 }
 
 export function notFoundPage(){

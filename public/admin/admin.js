@@ -28,6 +28,7 @@
     { id: 'projects', label: 'Projets', group: 'Site' },
     { id: 'photos', label: 'Photos', group: 'Site' },
     { id: 'instagram', label: 'Vidéos', group: 'Site' },
+    { id: 'films', label: 'Films', group: 'Site' },
     { id: 'testimonials', label: 'Avis', group: 'Site' },
     { id: 'images', label: 'Images', group: 'Site' },
     { id: 'order', label: 'Ordre', group: 'Site' },
@@ -210,7 +211,9 @@
   // Social media videos (public/admin/videos.js) et Images du site (public/admin/images.js).
   const videosEditor = window.NolanVideos ? window.NolanVideos({ ...shared, getDraft: () => state.drafts.instagram?.data, saveDraft: data => saveKey('instagram', data) }) : null;
   const imagesView = window.NolanImages ? window.NolanImages({ ...shared, getDraft: key => state.drafts[key]?.data, saveDraft: (key, data) => saveKey(key, data).then(res => { if (key === 'projects') projectsEditor?.reset(); if (key === 'instagram') videosEditor?.reset(); return res; }), go: view => go(view) }) : null;
-  const resetEditors = () => { photos?.reset(); projectsEditor?.reset(); videosEditor?.reset(); testimonialsEditor?.reset(); };
+  const resetEditors = () => { photos?.reset(); projectsEditor?.reset(); videosEditor?.reset(); testimonialsEditor?.reset(); filmsEditor?.reset(); };
+  // Films (public/admin/films.js) : vidéos hébergées sur media.nolanarc.com, une page /films/<adresse>/ chacune.
+  const filmsEditor = window.NolanFilms ? window.NolanFilms({ ...shared, getDraft: () => state.drafts.films?.data, saveDraft: data => saveKey('films', data) }) : null;
   // Avis (public/admin/testimonials.js) : éditeur dédié, images envoyées seulement.
   const testimonialsEditor = window.NolanTestimonials ? window.NolanTestimonials({ ...shared, getDraft: () => state.drafts.testimonials?.data, saveDraft: data => saveKey('testimonials', data) }) : null;
   // Projets de « Ma sélection » (public/admin/projects.js) : éditeur dédié du bloc « projects ».
@@ -235,6 +238,7 @@
   if (videosEditor) VIEWS.instagram = videosEditor.view;
   if (imagesView) VIEWS.images = imagesView.view;
   if (testimonialsEditor) VIEWS.testimonials = testimonialsEditor.view;
+  if (filmsEditor) VIEWS.films = filmsEditor.view;
   if (orderView) VIEWS.order = orderView.view;
   VIEWS.overview = () => VIEWS.publish();
   // ---------------------------------------------------------------- Éditeur (formulaire généré depuis les données)
