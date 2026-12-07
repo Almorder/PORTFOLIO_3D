@@ -2,7 +2,7 @@ import { rm, mkdir, writeFile, cp, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { homePage, workPage, projectPage, projectPages, servicesPage, aboutPage, journalPage, contactPage, legalPage, privacyPage, cookiesPage, cgvPage, withdrawalPage, notFoundPage, adminPage } from '../templates/pages.mjs';
+import { homePage, workPage, projectPage, projectPages, filmPages, servicesPage, aboutPage, journalPage, contactPage, legalPage, privacyPage, cookiesPage, cgvPage, withdrawalPage, notFoundPage, adminPage } from '../templates/pages.mjs';
 import { site } from '../content/site.mjs';
 
 const root=new URL('../',import.meta.url).pathname;
@@ -33,6 +33,9 @@ const pages = new Map([
 // Pages projet générées depuis l'admin (plusieurs médias ou réglage « page projet ») : /projet/<adresse>/.
 const generated=projectPages();
 for(const [file,html] of generated) if(!pages.has(file)) pages.set(file,html);
+// Pages des films hébergés sur media.nolanarc.com (rubrique « Films » de l'admin) : /films/<adresse>/.
+const filmed=filmPages();
+for(const [file,html] of filmed) if(!pages.has(file)) pages.set(file,html);
 const cssSource=await readFile(join(root,'src/styles.css'),'utf8');
 const jsSource=await readFile(join(root,'src/app.js'),'utf8');
 const cssHash=createHash('sha256').update(cssSource).digest('hex').slice(0,10);
@@ -43,7 +46,7 @@ const jsAsset=`assets/app.${jsHash}.js`;
 const adminVersion=createHash('sha256').update(await readFile(join(root,'public/admin/admin.js'),'utf8')).digest('hex').slice(0,10);
 const cockpitVersion=createHash('sha256').update(await readFile(join(root,'public/admin/cockpit.js'),'utf8')).digest('hex').slice(0,10);
 const fileVersion=async rel=>createHash('sha256').update(await readFile(join(root,rel),'utf8')).digest('hex').slice(0,10);
-const modelsVersion=await fileVersion('public/admin/doc-models.js'), msgVersion=await fileVersion('public/admin/messages.js'), adminCssVersion=await fileVersion('public/admin/admin.css'), photosVersion=await fileVersion('public/admin/photos.js'), projectsVersion=await fileVersion('public/admin/projects.js'), mediaVersion=await fileVersion('public/admin/media.js'), videosVersion=await fileVersion('public/admin/videos.js'), imagesVersion=await fileVersion('public/admin/images.js'), testiVersion=await fileVersion('public/admin/testimonials.js'), cropVersion=await fileVersion('public/admin/cropper.js'), catVersion=await fileVersion('public/admin/categories.js'), orderVersion=await fileVersion('public/admin/order.js');
+const modelsVersion=await fileVersion('public/admin/doc-models.js'), msgVersion=await fileVersion('public/admin/messages.js'), adminCssVersion=await fileVersion('public/admin/admin.css'), photosVersion=await fileVersion('public/admin/photos.js'), projectsVersion=await fileVersion('public/admin/projects.js'), mediaVersion=await fileVersion('public/admin/media.js'), videosVersion=await fileVersion('public/admin/videos.js'), imagesVersion=await fileVersion('public/admin/images.js'), testiVersion=await fileVersion('public/admin/testimonials.js'), filmsVersion=await fileVersion('public/admin/films.js'), cropVersion=await fileVersion('public/admin/cropper.js'), catVersion=await fileVersion('public/admin/categories.js'), orderVersion=await fileVersion('public/admin/order.js');
 // Modèles de documents (HTML, CSS, polices) : une seule version pour tout le dossier, l'aperçu de l'admin ne garde jamais un ancien modèle en cache.
 const { readdir } = await import('node:fs/promises');
 const docsHash=createHash('sha256');
@@ -61,7 +64,7 @@ function keepUnitsTogether(html){
   });
 }
 for(const [file,rawHtml] of pages){
-  const html=keepUnitsTogether(rawHtml.replaceAll('__SITE_CSS__',cssAsset).replaceAll('__APP_JS__',jsAsset).replaceAll('__ADMIN_V__',adminVersion).replaceAll('__COCKPIT_V__',cockpitVersion).replaceAll('__MODELS_V__',modelsVersion).replaceAll('__MSG_V__',msgVersion).replaceAll('__ADMINCSS_V__',adminCssVersion).replaceAll('__DOCS_V__',docsVersion).replaceAll('__PHOTOS_V__',photosVersion).replaceAll('__PROJECTS_V__',projectsVersion).replaceAll('__MEDIA_V__',mediaVersion).replaceAll('__VIDEOS_V__',videosVersion).replaceAll('__IMAGES_V__',imagesVersion).replaceAll('__TESTI_V__',testiVersion).replaceAll('__CROP_V__',cropVersion).replaceAll('__CAT_V__',catVersion).replaceAll('__ORDER_V__',orderVersion));
+  const html=keepUnitsTogether(rawHtml.replaceAll('__SITE_CSS__',cssAsset).replaceAll('__APP_JS__',jsAsset).replaceAll('__ADMIN_V__',adminVersion).replaceAll('__COCKPIT_V__',cockpitVersion).replaceAll('__MODELS_V__',modelsVersion).replaceAll('__MSG_V__',msgVersion).replaceAll('__ADMINCSS_V__',adminCssVersion).replaceAll('__DOCS_V__',docsVersion).replaceAll('__PHOTOS_V__',photosVersion).replaceAll('__PROJECTS_V__',projectsVersion).replaceAll('__MEDIA_V__',mediaVersion).replaceAll('__VIDEOS_V__',videosVersion).replaceAll('__IMAGES_V__',imagesVersion).replaceAll('__TESTI_V__',testiVersion).replaceAll('__FILMS_V__',filmsVersion).replaceAll('__CROP_V__',cropVersion).replaceAll('__CAT_V__',catVersion).replaceAll('__ORDER_V__',orderVersion));
   const dest=join(out,file); await mkdir(dirname(dest),{recursive:true}); await writeFile(dest,html,'utf8');
 }
 await writeFile(join(out,cssAsset),cssSource,'utf8');
@@ -128,7 +131,7 @@ await writeFile(join(out,'_redirects'),`# Anciennes adresses -> pages définitiv
   let own=''; try{ own=await readFile(join(out,'_headers'),'utf8'); }catch{}
   await writeFile(join(out,'_headers'),`${own.trim()?`${own.trim()}\n\n`:''}# Cache long des fichiers versionnés (scripts/build-site.mjs)\n${immutable}\n`); }
 
-const routes=['/','/work/','/projet/le-bol-den-face/',...generated.map(([,,path])=>path),'/services/','/a-propos/','/journal/','/contact/','/mentions-legales/','/confidentialite/','/cookies/','/cgv/','/retractation/'];
+const routes=['/','/work/','/projet/le-bol-den-face/',...generated.map(([,,path])=>path),...filmed.map(([,,path])=>path),'/services/','/a-propos/','/journal/','/contact/','/mentions-legales/','/confidentialite/','/cookies/','/cgv/','/retractation/'];
 const today=new Date().toISOString().slice(0,10);
 // Icône du site (onglet, résultats Google, écran d'accueil du téléphone).
 await writeFile(join(out,'site.webmanifest'),JSON.stringify({name:'Nolan Arc',short_name:'Nolan Arc',start_url:'/',display:'browser',background_color:'#080706',theme_color:'#080706',icons:[{src:'/assets/icons/icon-192.png',sizes:'192x192',type:'image/png'},{src:'/assets/icons/icon-512.png',sizes:'512x512',type:'image/png'}]})+'\n');

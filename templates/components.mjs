@@ -14,8 +14,9 @@ export const contentSecurityPolicy = [
   "script-src 'self' 'sha256-tuKyZn/3ycw/MNMDii/kvSPrelo6SCsJSecqb1n2neg=' https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "font-src 'self'",
-  "img-src 'self' data: blob: https://img.youtube.com https://i.ytimg.com https://images.unsplash.com https://upload.wikimedia.org https://images.squarespace-cdn.com https://static.smallrig.com",
-  "media-src 'self' blob:",
+  "img-src 'self' data: blob: https://media.nolanarc.com https://img.youtube.com https://i.ytimg.com https://images.unsplash.com https://upload.wikimedia.org https://images.squarespace-cdn.com https://static.smallrig.com",
+  // media.nolanarc.com : vidéos et affiches des films, hébergées sur Cloudflare R2 (content/films.mjs).
+  "media-src 'self' blob: https://media.nolanarc.com",
   // 'self' : l'admin affiche ses modèles de documents (public/admin/docs/) dans un cadre de même origine.
   "frame-src 'self' https://www.youtube-nocookie.com https://www.instagram.com",
   `connect-src 'self' https://formsubmit.co https://cloudflareinsights.com${supabaseOrigin ? ` ${supabaseOrigin} ${supabaseOrigin.replace('https://','wss://')}` : ''}`,
