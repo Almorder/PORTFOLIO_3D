@@ -6,7 +6,7 @@ import { legal } from '../content/legal.mjs';
 import { instagramPosts } from '../content/instagram.mjs';
 import { photos, tilePhotos, tileRank, tileHomeRank, MIN_PHOTOS } from '../content/photos.mjs';
 import { testimonials } from '../content/testimonials.mjs';
-import { films, mediaUrl } from '../content/films.mjs';
+import { films, mediaUrl, MEDIA_ORIGIN } from '../content/films.mjs';
 import { siteImage, siteVideo } from '../content/site-images.mjs';
 import { gearBoard } from './gear.mjs';
 import { workAssets } from '../content/work-assets.mjs';
@@ -46,6 +46,9 @@ const igUrl = id => `https://www.instagram.com/p/${id}/`;
 // la tuile montre une image servie par le site et ouvre la page projet (ou le lien choisi), sinon ne s'ouvre pas.
 // Un projet sans média réel (image envoyée ou affiche copiée au déploiement) n'apparaît pas (règle R1).
 const publicFile = src => typeof src==='string' && /^\/(?!\/)/.test(src) && existsSync(new URL(`../public${src}`, import.meta.url));
+// Vidéo disponible : copiée sur le site, ou hébergée sur media.nolanarc.com (vérifiée au déploiement). Adresse absolue pour les données structurées.
+const videoReady = src => publicFile(src) || (typeof src==='string' && src.startsWith(`${MEDIA_ORIGIN}/`));
+const absSrc = src => /^https:\/\//.test(src) ? src : `${site.domain}${src}`;
 const mediaKind = p => p.mediaKind || (p.videoId ? 'youtube' : '');
 const videoUrl = p => mediaKind(p)==='youtube'&&p.videoId ? `https://www.youtube.com/watch?v=${p.videoId}` : mediaKind(p)==='instagram'&&p.instagramId ? igUrl(p.instagramId) : '';
 const territoryTag = { 'Récits':'recits', 'Marques':'marques', 'Moments':'moments', 'Réseaux':'reseaux', 'Photographie':'photo' };
@@ -57,7 +60,7 @@ const shownMedia = p => (p.media||[]).map(m=>{
   if (m.kind==='photo') return img && m.alt ? { ...m, img } : null;
   if (m.kind==='youtube') { const poster = img ? null : p.slug==='le-bol-den-face' ? { src:bolPoster, abs:bolPosterAbs } : ytPoster(m.videoId); return { ...m, img, poster, alt:m.alt||`${p.title}, image de la vidéo` }; }
   if (m.kind==='instagram') return img && m.alt ? { ...m, img } : null;
-  if (m.kind==='file') return img && m.alt && publicFile(m.video?.src) ? { ...m, img } : null;
+  if (m.kind==='file') return img && m.alt && videoReady(m.video?.src) ? { ...m, img } : null;
   return null;
 }).filter(Boolean);
 // Page projet -> Contact : la catégorie du projet présélectionne le type de demande.
@@ -147,7 +150,7 @@ const bolVideo = () => videoSchema({ name:bol.title, description:bol.summary, th
 // Vidéos des projets mis en avant (Le bol d'en face compris) : publiées seulement avec date et vignette.
 const projectVideos = () => workItems.filter(it=>it.project&&mediaKind(it.project)!=='photo').map(({project:p,image,href})=>{ const k=mediaKind(p), cover=(p.media||[]).find(m=>m.key===p.cover), page=href&&href.startsWith('/')?`${site.domain}${href}`:'';
   const v=videoSchema({ name:p.title, description:p.summary||`${p.title}, vidéo de Nolan Ribeiro.`, thumbnail:/^https?:/.test(image)?image:`${site.domain}${image}`, uploadDate:p.uploadDate, duration:p.duration, embedUrl:k==='youtube'?`https://www.youtube-nocookie.com/embed/${p.videoId}`:k==='instagram'?`${igUrl(p.instagramId)}embed/`:undefined, url:k==='file'?(page||`${site.domain}/work/#selection`):videoUrl(p) });
-  return v&&k==='file'&&cover?.video ? { ...v, contentUrl:`${site.domain}${cover.video.src}`, ...(cover.video.duration&&!p.duration?{ duration:`PT${cover.video.duration}S` }:{}) } : v; }).filter(Boolean);
+  return v&&k==='file'&&cover?.video ? { ...v, contentUrl:absSrc(cover.video.src), ...(cover.video.duration&&!p.duration?{ duration:`PT${cover.video.duration}S` }:{}) } : v; }).filter(Boolean);
 const igVideos = () => instagramPosts.map(p=>{ const thumb=socialThumb(p), file=p.source==='file';
   const v=videoSchema({ name:p.title, description:p.kind?`${p.kind}, vidéo verticale de Nolan Ribeiro.`:'Vidéo verticale de Nolan Ribeiro.', thumbnail:thumb?`${site.domain}${thumb.src}`:'', uploadDate:p.uploadDate, embedUrl:file?undefined:`${igUrl(p.id)}embed/`, url:file?`${site.domain}/work/#social`:igUrl(p.id) });
   return v&&file ? { ...v, contentUrl:`${site.domain}${p.video.src}`, ...(p.video.duration?{ duration:`PT${p.video.duration}S` }:{}) } : v; }).filter(Boolean);
@@ -447,7 +450,7 @@ function generatedProjectPage(p, path){
   const fit = t => t.length <= 170 ? t : `${t.slice(0,168).replace(/\s+\S*$/,'')}…`;
   const desc = fit(base.length < 100 ? `${base} ${facts}` : base);
   const videos = all.filter(m=>m.kind!=='photo').map(m=>videoSchema({ name:m.caption?`${p.title} : ${m.caption}`:p.title, description:desc, thumbnail:absImage(m), uploadDate:p.uploadDate, duration:m===cover?p.duration:'', embedUrl:m.kind==='youtube'?`https://www.youtube-nocookie.com/embed/${m.videoId}`:m.kind==='instagram'?`${igUrl(m.instagramId)}embed/`:undefined, url:m.kind==='youtube'?`https://www.youtube.com/watch?v=${m.videoId}`:m.kind==='instagram'?igUrl(m.instagramId):`${site.domain}${path}` })).filter(Boolean)
-    .map((v,i)=>{ const m=all.filter(x=>x.kind!=='photo')[i]; return m?.kind==='file' ? { ...v, contentUrl:`${site.domain}${m.video.src}` } : v; });
+    .map((v,i)=>{ const m=all.filter(x=>x.kind!=='photo')[i]; return m?.kind==='file' ? { ...v, contentUrl:absSrc(m.video.src) } : v; });
   const work = { '@type':'CreativeWork', '@id':`${site.domain}${path}#projet`, name:p.title, description:desc, url:`${site.domain}${path}`, ...(p.year?{ dateCreated:p.year }:{}), ...(p.type?{ genre:p.type }:{}), inLanguage:'fr', image:all.map(absImage).filter(Boolean).slice(0,12), author:{ '@id':`${site.domain}/#nolan` }, creator:{ '@id':`${site.domain}/#nolan` } };
   return head({ title:`${p.title} | ${p.type ? `${p.type.toLowerCase()} de ` : 'projet de '}Nolan Ribeiro`, description:desc, path, image, imageWidth:String(cover?.img?.width||1280), imageHeight:String(cover?.img?.height||720), imageAlt:cover?.alt||p.title, extraSchema:[work, ...videos, { '@type':'BreadcrumbList', itemListElement:[{ '@type':'ListItem', position:1, name:'Work', item:`${site.domain}/work/` },{ '@type':'ListItem', position:2, name:p.title, item:`${site.domain}${path}` }] }], bodyClass:'page-project page-fabrica' }) + header(path) + `<main id="main-content" class="fab-project-page pm-page">
     <section class="fab-project-title motion-reveal"><a href="/work/">← Work</a><div><span>${esc([p.type,p.year].filter(Boolean).join(' · ')||'Projet')}</span><h1>${esc(p.title)}.</h1></div>${p.summary?`<p>${esc(p.summary)}</p>`:''}</section>

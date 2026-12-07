@@ -8,6 +8,10 @@
 (() => {
   const BOL = 'le-bol-den-face';
   const KIND_LABEL = { photo: 'Photo', youtube: 'Vidéo YouTube', instagram: 'Vidéo Instagram', file: 'Fichier vidéo' };
+  // Film hébergé sur media.nolanarc.com (bucket Cloudflare R2) : nom du fichier et format, jamais envoyé depuis l'admin.
+  const R2_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(mp4|webm)$/i;
+  const R2_FORMATS = [['1920x1080', 'Horizontal 16:9'], ['1080x1920', 'Vertical 9:16'], ['1080x1350', 'Portrait 4:5'], ['1080x1080', 'Carré 1:1'], ['2560x1080', 'Cinéma 21:9']];
+  const isR2 = m => m.kind === 'file' && m.video && 'r2' in m.video;
   const youtubeId = text => { const v = String(text || '').trim(); if (/^[\w-]{11}$/.test(v)) return v; const m = v.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : ''; };
   const instagramId = text => { const m = String(text || '').trim().match(/instagram\.com\/(?:[\w.]+\/)?(?:p|reel|tv)\/([\w-]{5,40})/); return m ? m[1] : ''; };
   const validLink = v => !v || /^\/(?!\/)[\w\-./?=&#%]*$/.test(v) || /^https:\/\/[\w.-]+(\/[\w\-./?=&#%~+]*)?$/.test(v);
@@ -39,6 +43,8 @@
     if (m.kind === 'instagram' && !m.instagramId) return ['video', 'colle le lien de la publication Instagram'];
     if (m.kind === 'instagram' && !m.image) return ['image', 'une vidéo Instagram a besoin d’une image de couverture (Instagram n’en fournit pas)'];
     if (m.kind === 'photo' && !m.image) return ['image', 'photo manquante'];
+    if (m.kind === 'file' && m.video && 'r2' in m.video && !R2_FILE.test(String(m.video.r2 || ''))) return ['r2', 'écris le nom du fichier envoyé sur media.nolanarc.com (ex. teaser-mariage.mp4)'];
+    if (m.kind === 'file' && m.video && 'r2' in m.video && !m.image) return ['image', 'ajoute une image de couverture'];
     if (m.kind === 'file' && !m.video) return ['image', 'fichier vidéo manquant'];
     if ((m.image || m.kind === 'file') && !String(m.alt || '').trim()) return ['alt', 'écris le texte alternatif (ce que montre l’image)'];
     return null;
@@ -165,7 +171,7 @@
     };
     let drag = null;
     const mediaItem = (p, m, i) => {
-      const isCover = p.cover === m.key, n = i + 1, label = KIND_LABEL[m.kind];
+      const isCover = p.cover === m.key, n = i + 1, label = isR2(m) ? 'Film hébergé' : KIND_LABEL[m.kind];
       const fk = suffix => `${p.slug}-${m.key}-${suffix}`;
       const tool = (text, aria, key, action, disabled) => { const b = button(text, 'admin-mini', action, aria); b.dataset.focusKey = fk(key); b.disabled = Boolean(disabled) || Boolean(busy); return b; };
       const fig = el('div', { className: 'ph-card__media' });
@@ -186,6 +192,15 @@
         sync();
         input.addEventListener('input', () => { sync(); input.removeAttribute('aria-invalid'); touch(); });
         body.append(el('label', { className: 'admin-field' }, [el('span', { textContent: yt ? 'Lien de la vidéo YouTube' : 'Lien de la publication Instagram' }), input, help]));
+      }
+      if (isR2(m)) {
+        const name = el('input', { type: 'text', className: 'admin-input', value: m.video.r2 || '' });
+        name.maxLength = 120; name.autocomplete = 'off'; name.spellcheck = false; name.dataset.focusKey = fk('r2');
+        name.addEventListener('input', () => { m.video.r2 = name.value.trim(); name.removeAttribute('aria-invalid'); touch(); });
+        const format = el('select', { className: 'admin-input' }, R2_FORMATS.map(([v, l]) => el('option', { value: v, textContent: l, selected: v === `${m.video.width}x${m.video.height}` })));
+        format.dataset.focusKey = fk('format');
+        format.addEventListener('change', () => { const [w, h] = format.value.split('x').map(Number); m.video.width = w; m.video.height = h; touch(); });
+        body.append(el('div', { className: 'pj-grid' }, [field('Fichier sur media.nolanarc.com', name), field('Format', format)]));
       }
       if (m.image || m.kind !== 'youtube') body.append(field(m.image || m.kind === 'file' ? 'Texte alternatif (obligatoire)' : 'Texte alternatif', text(m, 'alt', { area: true, max: 300, required: true, key: fk('alt'), placeholder: 'Ce que montre l’image, en une phrase' })));
       body.append(field('Légende (facultatif, affichée sous le média sur la page projet)', text(m, 'caption', { max: 160, key: fk('caption') })));
@@ -208,8 +223,8 @@
         el('div', { className: 'admin-tools' }, [
           tool('↑', `Monter le média ${n}`, 'up', () => moveMedia(p, i, i - 1), i === 0),
           tool('↓', `Descendre le média ${n}`, 'down', () => moveMedia(p, i, i + 1), i === p.media.length - 1),
-          m.kind !== 'file' ? replace : null,
-          m.kind !== 'file' ? el('label', { htmlFor: fileId, className: 'admin-mini ph-drop__btn', textContent: busy === p.slug ? 'Envoi en cours…' : m.image ? 'Remplacer l’image' : m.kind === 'photo' ? 'Envoyer la photo' : 'Ajouter une image de couverture' }) : null,
+          m.kind !== 'file' || isR2(m) ? replace : null,
+          m.kind !== 'file' || isR2(m) ? el('label', { htmlFor: fileId, className: 'admin-mini ph-drop__btn', textContent: busy === p.slug ? 'Envoi en cours…' : m.image ? 'Remplacer l’image' : m.kind === 'photo' ? 'Envoyer la photo' : 'Ajouter une image de couverture' }) : null,
           m.image ? tool('Recadrer', `Recadrer le média ${n}`, 'crop', async () => {
             busy = p.slug; redraw();
             try { const { image } = await media.recrop(m.image, 'photo', 'project'); removed.push(m.image.id); m.image = imageFields(image); touch(); say('Recadrage prêt. Enregistre pour le garder.', 'warn'); }
@@ -245,7 +260,12 @@
         p.media.length ? list : el('p', { className: 'ph-empty', textContent: 'Aucun média : le projet reste masqué sur le site.' }),
         el('div', { className: 'admin-tools pj-media__tools' }, [
           files, el('label', { htmlFor: `pj-files-${p.slug}`, className: 'admin-mini admin-mini--add ph-drop__btn', textContent: busy === p.slug ? 'Envoi en cours…' : '+ Photos ou fichiers vidéo' }),
-          addLink('youtube'), addLink('instagram')
+          addLink('youtube'), addLink('instagram'),
+          button('+ Film hébergé', 'admin-mini admin-mini--add', () => {
+            const m = { key: newKey(), kind: 'file', image: null, video: { r2: '', width: 1920, height: 1080 }, alt: '', caption: '', videoId: '', instagramId: '' };
+            p.media.push(m); if (!p.cover) p.cover = m.key; touch(); redraw();
+            document.querySelector(`[data-focus-key="${p.slug}-${m.key}-r2"]`)?.focus();
+          }, `Ajouter un film hébergé sur media.nolanarc.com au projet ${p.title || ''}`)
         ])
       ]);
     };
