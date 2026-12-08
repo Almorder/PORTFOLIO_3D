@@ -360,7 +360,9 @@ export function workPage(){
       media=img(m.image, m.srcset, m.width, m.height, m.alt, sizes);
       const page = it.href ? { href:it.href, 'href-label':ext?'Voir le projet':(it.project.slug==='le-bol-den-face'?'Voir le film':it.count?`Voir le projet · ${it.count}`:'Voir le projet'), ...(ext?{ 'href-ext':'1' }:{}) } : {};
       if(c?.kind==='youtube'){ video=true; view={ 'cat-open':'youtube', 'video-id':c.videoId, poster:c.img?c.img.src:m.image }; }
-      else if(c?.kind==='file'){ video=true; view={ 'cat-open':'file', src:c.video.src, type:c.video.type, poster:c.img.src }; }
+      else if(c?.kind==='file'){ video=true; view={ 'cat-open':'file', src:c.video.src, type:c.video.type, poster:c.img.src };
+        // Film hébergé sur media.nolanarc.com : la tuile en joue l'extrait en muet, en boucle (src posé au premier affichage).
+        if(c.video.src.startsWith(`${MEDIA_ORIGIN}/`)) media+=`<video class="cat-card__loop" data-cat-loop data-src="${esc(c.video.src)}" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>`; }
       else if(c?.kind==='instagram'){ video=true; view={ 'cat-open':'instagram', 'post-id':c.instagramId, poster:c.img.src, ext:igUrl(c.instagramId) }; }
       else view={ 'cat-open':'photo', src:m.full||m.image, alt:m.alt };
       view={ ...view, ...page };

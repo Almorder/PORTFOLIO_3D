@@ -254,7 +254,11 @@ if(/<iframe[^>]+instagram\.com|<script[^>]+instagram\.com|<img[^>]+(instagram|cd
     if(p.image&&!existing.has(String(p.image.srcSmall||'').slice(1))) fail(`Social: thumbnail missing for ${p.title}`);
   }
   if((home.match(/class="ig-card ps-card"/g)||[]).length!==posts.length*2) fail('Social: the phone shows each video twice (loop)');
-  if(/<video[^>]+src=/i.test(work+home)) fail('Social: no video element before the visitor clicks'); }
+  // Aucune vidéo chargée avant un clic, sauf l'extrait muet d'un film hébergé sur media.nolanarc.com (data-cat-loop) :
+  // sans src au chargement (posé par le script quand la tuile est à l'écran), muet, preload none.
+  if(/<video(?![^>]*\bdata-cat-loop\b)[^>]*\ssrc=/i.test(work+home)) fail('Social: no video element before the visitor clicks');
+  for(const tag of (work+home).match(/<video[^>]*\bdata-cat-loop\b[^>]*>/gi)||[])
+    if(/\ssrc=/i.test(tag)||!/\bmuted\b/.test(tag)||!/preload="none"/.test(tag)||!/data-src="https:\/\/media\.nolanarc\.com\//.test(tag)) fail('Work: film preview must be muted, preload none, without src until shown, from media.nolanarc.com'); }
 // Accueil : le travail réel d'abord (sélection, puis vidéos sociales).
 if(!(home.indexOf('data-bento')>0&&home.indexOf('data-bento')<home.indexOf('class="ig-section'))) fail('Home: projects bento must come before the social videos');
 if(!existing.has('assets/work/phone.webp')||!existing.has('assets/work/stage.webp')) fail('Work: phone rendered assets expected');

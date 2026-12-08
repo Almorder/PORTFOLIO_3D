@@ -53,12 +53,14 @@
       const where = tab === 'home' ? (i < HOME_SLOTS ? `Accueil n° ${i + 1}` : 'Hors accueil') : `Work n° ${i + 1}`;
       const up = button('↑', 'admin-mini', () => move(i, i - 1), `Monter : ${x.title}`); up.disabled = i === 0;
       const down = button('↓', 'admin-mini', () => move(i, i + 1), `Descendre : ${x.title}`); down.disabled = i === list.length - 1;
+      // En tête de liste en un clic (une longue liste ne se remonte pas flèche par flèche, surtout sur téléphone).
+      const first = button('En premier', 'admin-mini', () => move(i, 0), `Mettre en premier : ${x.title}`); first.disabled = i === 0;
       up.dataset.orderKey = String(i);
       const out = tab === 'home' && i >= HOME_SLOTS;
       const li = el('li', { className: `ord-row${out ? ' is-out' : ''}${tab === 'home' && i === HOME_SLOTS ? ' is-cut' : ''}`, draggable: true }, [
         el('span', { className: 'ord-row__n', textContent: String(i + 1) }),
         el('span', { className: 'ord-row__body' }, [el('strong', { textContent: x.title }), el('small', { textContent: `${x.type} · ${where}` })]),
-        el('span', { className: 'admin-tools' }, [up, down])
+        el('span', { className: 'admin-tools' }, [first, up, down])
       ]);
       li.addEventListener('dragstart', e => { dragFrom = i; e.dataTransfer.effectAllowed = 'move'; li.classList.add('is-dragging'); });
       li.addEventListener('dragend', () => li.classList.remove('is-dragging'));

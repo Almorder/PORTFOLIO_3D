@@ -1326,7 +1326,11 @@ $$('[data-cat-viewer]').forEach(viewer=>{
     // Format du média (largeur / hauteur publiées, comme dans la grille) : la visionneuse le garde entier.
     stage.style.setProperty('--ar',String(Number(b.closest('.cat-item')?.dataset.ratio)||16/9));
     if(kind==='photo'&&/^\/assets\//.test(src)) return [backdrop(src),el('img',{className:'cat-viewer__media',src,alt:b.dataset.alt||'',decoding:'async'})].filter(Boolean);
-    if(kind==='file'&&SITE_VIDEO.test(src)){ const v=el('video',{className:'cat-viewer__media',src,controls:true,playsInline:true,autoplay:true}); if(/^\/assets\//.test(poster)) v.poster=poster; v.setAttribute('aria-label',b.dataset.title||'Vidéo'); return [backdrop(poster),v].filter(Boolean); }
+    if(kind==='file'&&SITE_VIDEO.test(src)){ const v=el('video',{className:'cat-viewer__media',src,controls:true,playsInline:true,autoplay:true}); if(/^\/assets\//.test(poster)) v.poster=poster; v.setAttribute('aria-label',b.dataset.title||'Vidéo');
+      // Film dont la tuile jouait l'extrait : la visionneuse reprend au même instant (avec le son, ouverte au clic).
+      const loop=b.closest('.cat-card')?.querySelector('[data-cat-loop]');
+      if(loop?.src){ const t=loop.currentTime; loop.pause(); pausedLoops.add(loop); if(t>0) v.addEventListener('loadedmetadata',()=>{ try{ v.currentTime=t; }catch{} },{once:true}); }
+      return [backdrop(poster),v].filter(Boolean); }
     if(kind==='instagram'&&/^[A-Za-z0-9_-]+$/.test(b.dataset.postId||'')){
       const f=el('iframe',{className:'cat-viewer__ig',src:`https://www.instagram.com/p/${b.dataset.postId}/embed/`,title:`${b.dataset.title||'Publication'} | Instagram`,allowFullscreen:true,referrerPolicy:'strict-origin-when-cross-origin'});
       return [backdrop(poster),f].filter(Boolean); }
@@ -1343,6 +1347,18 @@ $$('[data-cat-viewer]').forEach(viewer=>{
     return null;
   };
   const close_=$('[data-cat-close]',viewer);
+  // Films hébergés (media.nolanarc.com) : l'extrait de la tuile joue en muet, en boucle, seulement quand il est à l'écran.
+  // Rien ne se charge avant (src posé au premier affichage) ; pas d'extrait si animations réduites ou mode économie de données.
+  const pausedLoops=new Set();
+  const loops=$$('[data-cat-loop]');
+  if(loops.length&&!reduced&&!navigator.connection?.saveData&&'IntersectionObserver' in window){
+    const seen=new IntersectionObserver(entries=>entries.forEach(({target:v,isIntersecting})=>{
+      if(!isIntersecting){ v.pause(); return; }
+      if(!v.src&&SITE_VIDEO.test(v.dataset.src||'')) v.src=v.dataset.src;
+      if(!pausedLoops.has(v)) v.play()?.then(()=>v.parentElement.classList.add('is-looping')).catch(()=>{});
+    }),{threshold:.35});
+    loops.forEach(v=>seen.observe(v));
+  }
   const show=b=>{
     const nodes=build(b); if(!nodes) return false;
     current=b; viewer.dataset.kind=b.dataset.catOpen; delete viewer.dataset.state;
@@ -1360,7 +1376,12 @@ $$('[data-cat-viewer]').forEach(viewer=>{
   };
   const step=d=>{ const all=list(); if(all.length<2||!current) return; const i=all.indexOf(current); show(all[(i+d+all.length)%all.length]); };
   const close=()=>{ if(viewer.open) viewer.close(); };
-  viewer.addEventListener('close',()=>{ stage.replaceChildren(); viewer.removeAttribute('data-kind'); document.documentElement.classList.remove('is-viewer-open'); current=null; opener?.focus({preventScroll:true}); });
+  viewer.addEventListener('close',()=>{
+    // Les extraits mis en pause repartent ; celui de la vidéo regardée reprend là où la visionneuse s'est arrêtée.
+    const watched=$('video',stage), back=current?.closest('.cat-card')?.querySelector('[data-cat-loop]');
+    if(watched&&back?.src&&watched.currentTime>0){ try{ back.currentTime=watched.currentTime; }catch{} }
+    pausedLoops.forEach(l=>l.play()?.catch(()=>{})); pausedLoops.clear();
+    stage.replaceChildren(); viewer.removeAttribute('data-kind'); document.documentElement.classList.remove('is-viewer-open'); current=null; opener?.focus({preventScroll:true}); });
   close_?.addEventListener('click',close);
   prev.addEventListener('click',()=>step(-1)); next.addEventListener('click',()=>step(1));
   viewer.addEventListener('keydown',event=>{
