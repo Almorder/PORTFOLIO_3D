@@ -3,6 +3,19 @@ const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const clamp = (v,min=0,max=1)=>Math.max(min,Math.min(max,v));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Vidéos autorisées dans les lecteurs : fichiers copiés sur le site, ou films hébergés sur media.nolanarc.com (Cloudflare R2).
+// Films hébergés (media.nolanarc.com) : l'extrait d'une tuile (Work, accueil) joue en muet, en boucle, seulement quand
+// il est à l'écran. Rien ne se charge avant (src posé au premier affichage) ; rien si animations réduites ou économie de données.
+const pausedLoops=new Set();
+const startLoops=()=>{
+  const loops=$$('[data-cat-loop]');
+  if(!loops.length||reduced||navigator.connection?.saveData||!('IntersectionObserver' in window)) return;
+  const seen=new IntersectionObserver(entries=>entries.forEach(({target:v,isIntersecting})=>{
+    if(!isIntersecting){ v.pause(); return; }
+    if(!v.src&&SITE_VIDEO.test(v.dataset.src||'')) v.src=v.dataset.src;
+    if(!pausedLoops.has(v)) v.play()?.then(()=>v.parentElement.classList.add('is-looping')).catch(()=>{});
+  }),{threshold:.35});
+  loops.forEach(v=>seen.observe(v));
+};
 const SITE_VIDEO=/^(?:\/assets\/video\/site\/[a-z0-9-]+|https:\/\/media\.nolanarc\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,120})\.(mp4|mov|webm)$/i;
 const showcaseState=new WeakMap();
 
@@ -758,7 +771,9 @@ $$('[data-bento]').forEach(bento=>{
   // (et la transition masque brièvement la page), donc on retient la tuile visée au premier clic.
   let aimed=null, aimedAt=0;
   // Une tuile qui pointe dans la page (vidéo du téléphone) passe par le clic du lien, pour choisir la bonne vidéo.
-  const openTile=tile=>{const link=tile&&$('.bento__link',tile);if(!link) return;if(link.hasAttribute('data-stack-goto')) link.click(); else location.assign(link.href);};
+  const openTile=tile=>{const link=tile&&$('.bento__link',tile);if(!link) return;if(link.hasAttribute('data-stack-goto')) return link.click();
+    // Film hébergé : la page du film reprend là où en était l'extrait de la tuile.
+    const loop=$('[data-cat-loop]',tile), t=loop?.currentTime||0; location.assign(t>0.5&&/^\/films\//.test(link.getAttribute('href')||'')?`${link.href}#t=${t.toFixed(1)}`:link.href);};
   bento.addEventListener('pointerdown',event=>{
     const tile=event.target.closest('[data-bento-tile]');
     if(tile&&performance.now()-aimedAt>500){aimed=tile;aimedAt=performance.now();}
@@ -768,7 +783,10 @@ $$('[data-bento]').forEach(bento=>{
     if(event.detail===2&&aimed&&performance.now()-aimedAt<500&&!bento.contains(event.target)) openTile(aimed);
   });
   bento.addEventListener('click',event=>{
-    const hit=event.target.closest('[data-bento-focus]'); if(!hit) return;
+    // Tuile en grand (sans zone « mettre en avant ») : un clic n'importe où l'ouvre (page du projet ou du film), comme son lien.
+    if(event.target.closest('a')) return;
+    const hit=event.target.closest('[data-bento-focus]');
+    if(!hit){ const big=event.target.closest('[data-bento-tile]'); if(big?.dataset.slot==='0'&&event.detail<2) openTile(big); return; }
     const index=tiles.indexOf(hit.closest('[data-bento-tile]'));
     if(index<0||order[0]===index) return;
     order=[index,...order.filter(i=>i!==index)];
@@ -1347,18 +1365,6 @@ $$('[data-cat-viewer]').forEach(viewer=>{
     return null;
   };
   const close_=$('[data-cat-close]',viewer);
-  // Films hébergés (media.nolanarc.com) : l'extrait de la tuile joue en muet, en boucle, seulement quand il est à l'écran.
-  // Rien ne se charge avant (src posé au premier affichage) ; pas d'extrait si animations réduites ou mode économie de données.
-  const pausedLoops=new Set();
-  const loops=$$('[data-cat-loop]');
-  if(loops.length&&!reduced&&!navigator.connection?.saveData&&'IntersectionObserver' in window){
-    const seen=new IntersectionObserver(entries=>entries.forEach(({target:v,isIntersecting})=>{
-      if(!isIntersecting){ v.pause(); return; }
-      if(!v.src&&SITE_VIDEO.test(v.dataset.src||'')) v.src=v.dataset.src;
-      if(!pausedLoops.has(v)) v.play()?.then(()=>v.parentElement.classList.add('is-looping')).catch(()=>{});
-    }),{threshold:.35});
-    loops.forEach(v=>seen.observe(v));
-  }
   const show=b=>{
     const nodes=build(b); if(!nodes) return false;
     current=b; viewer.dataset.kind=b.dataset.catOpen; delete viewer.dataset.state;
@@ -1861,6 +1867,9 @@ if(srv){
   const video=$('[data-film]'), sound=$('[data-film-sound]');
   if(video&&sound){
     const paint=()=>{ const on=!video.muted; sound.setAttribute('aria-pressed',String(on)); sound.setAttribute('aria-label',on?'Couper le son':'Activer le son'); };
+    // Arrivée depuis l'extrait d'une tuile (#t=12.3) : la lecture reprend au même instant.
+    const at=Number((/^#t=(\d+(?:\.\d+)?)$/.exec(location.hash)||[])[1]);
+    if(at>0) video.addEventListener('loadedmetadata',()=>{ try{ video.currentTime=Math.min(at,(video.duration||at)-0.1); }catch{} },{once:true});
     if(reduced){ video.removeAttribute('autoplay'); video.pause(); video.controls=true; }
     else video.play()?.catch(()=>{ video.controls=true; });
     sound.addEventListener('click',()=>{ video.muted=!video.muted; if(!video.muted&&video.paused) video.play()?.catch(()=>{}); paint(); });
@@ -1869,3 +1878,5 @@ if(srv){
     paint();
   }
 }
+
+startLoops();
