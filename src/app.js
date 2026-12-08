@@ -771,7 +771,7 @@ $$('[data-bento]').forEach(bento=>{
   // (et la transition masque brièvement la page), donc on retient la tuile visée au premier clic.
   let aimed=null, aimedAt=0;
   // Une tuile qui pointe dans la page (vidéo du téléphone) passe par le clic du lien, pour choisir la bonne vidéo.
-  const openTile=tile=>{const link=tile&&$('.bento__link',tile);if(!link) return;if(link.hasAttribute('data-stack-goto')) return link.click();
+  const openTile=tile=>{const link=tile&&$('.bento__link',tile);if(!link) return;if(link.hasAttribute('data-stack-goto')||link.hasAttribute('data-cat-open')) return link.click();
     // Film hébergé : la page du film reprend là où en était l'extrait de la tuile.
     const loop=$('[data-cat-loop]',tile), t=loop?.currentTime||0; location.assign(t>0.5&&/^\/films\//.test(link.getAttribute('href')||'')?`${link.href}#t=${t.toFixed(1)}`:link.href);};
   bento.addEventListener('pointerdown',event=>{
@@ -1342,11 +1342,11 @@ $$('[data-cat-viewer]').forEach(viewer=>{
   const build=b=>{
     const kind=b.dataset.catOpen, src=b.dataset.src||'', poster=b.dataset.poster||'';
     // Format du média (largeur / hauteur publiées, comme dans la grille) : la visionneuse le garde entier.
-    stage.style.setProperty('--ar',String(Number(b.closest('.cat-item')?.dataset.ratio)||16/9));
+    stage.style.setProperty('--ar',String(Number(b.closest('.cat-item')?.dataset.ratio||b.dataset.ratio)||16/9));
     if(kind==='photo'&&/^\/assets\//.test(src)) return [backdrop(src),el('img',{className:'cat-viewer__media',src,alt:b.dataset.alt||'',decoding:'async'})].filter(Boolean);
     if(kind==='file'&&SITE_VIDEO.test(src)){ const v=el('video',{className:'cat-viewer__media',src,controls:true,playsInline:true,autoplay:true}); if(/^\/assets\//.test(poster)) v.poster=poster; v.setAttribute('aria-label',b.dataset.title||'Vidéo');
       // Film dont la tuile jouait l'extrait : la visionneuse reprend au même instant (avec le son, ouverte au clic).
-      const loop=b.closest('.cat-card')?.querySelector('[data-cat-loop]');
+      const loop=b.closest('.cat-card,[data-bento-tile]')?.querySelector('[data-cat-loop]');
       if(loop?.src){ const t=loop.currentTime; loop.pause(); pausedLoops.add(loop); if(t>0) v.addEventListener('loadedmetadata',()=>{ try{ v.currentTime=t; }catch{} },{once:true}); }
       return [backdrop(poster),v].filter(Boolean); }
     if(kind==='instagram'&&/^[A-Za-z0-9_-]+$/.test(b.dataset.postId||'')){
@@ -1384,7 +1384,7 @@ $$('[data-cat-viewer]').forEach(viewer=>{
   const close=()=>{ if(viewer.open) viewer.close(); };
   viewer.addEventListener('close',()=>{
     // Les extraits mis en pause repartent ; celui de la vidéo regardée reprend là où la visionneuse s'est arrêtée.
-    const watched=$('video',stage), back=current?.closest('.cat-card')?.querySelector('[data-cat-loop]');
+    const watched=$('video',stage), back=current?.closest('.cat-card,[data-bento-tile]')?.querySelector('[data-cat-loop]');
     if(watched&&back?.src&&watched.currentTime>0){ try{ back.currentTime=watched.currentTime; }catch{} }
     pausedLoops.forEach(l=>l.play()?.catch(()=>{})); pausedLoops.clear();
     stage.replaceChildren(); viewer.removeAttribute('data-kind'); document.documentElement.classList.remove('is-viewer-open'); current=null; opener?.focus({preventScroll:true}); });
@@ -1405,6 +1405,7 @@ $$('[data-cat-viewer]').forEach(viewer=>{
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-cat-open]'); if(!button||viewer.open) return;
     if(!show(button)) return;
+    if(button.tagName==='A') event.preventDefault(); // lien « Voir le film » de l'accueil : la visionneuse plutôt que la page
     opener=button; document.documentElement.classList.add('is-viewer-open');
     viewer.showModal(); close_?.focus({preventScroll:true});
   });
