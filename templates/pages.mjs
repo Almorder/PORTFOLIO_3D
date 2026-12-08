@@ -103,7 +103,7 @@ const featured = projects.filter(p=>p.visible&&projectMedia(p,false));
 const projectItem = (p,i) => {
   const m = projectMedia(p,i===0), kind = mediaKind(p), own = projectHref(p), count = shownMedia(p).length, hv = hostedCover(p);
   // Film hébergé : sur l'accueil, la tuile ouvre la visionneuse de Work (son, plein écran, reprise au même instant).
-  const film = hv ? { 'cat-open':'file', src:hv.src, type:hv.type, poster:m.full||m.image, title:p.title, meta:[p.type,p.year].filter(Boolean).join(' · '), ratio:(hv.width/hv.height).toFixed(4), ...(own ? { href:own, 'href-label':own===filmPageOf(p)?'Voir le film':'Voir le projet' } : {}) } : null;
+  const film = hv ? { 'cat-open':'file', src:hv.src, type:hv.type, poster:m.full||m.image, title:p.title, meta:[p.type,p.year].filter(Boolean).join(' · '), ratio:(hv.width/hv.height).toFixed(4), ...(own && own!==filmPageOf(p) ? { href:own, 'href-label':'Voir le projet' } : {}) } : null;
   return { title:p.title, type:p.type||'', tags:[territoryTag[p.territory]||(kind==='photo'?'photo':'recits')], role:p.role||'', context:p.context||'', client:p.client||'', year:p.year||'', result:p.result||'',
     label:[p.type,p.year].filter(Boolean).join(' · ')||p.title, text:p.summary||'', image:m.image, width:m.width, height:m.height, alt:m.alt, srcset:m.srcset,
     href: own, loop: hv?.src||'', film, cta: !own ? '' : p.slug==='le-bol-den-face'||own===filmPageOf(p) ? 'Voir le film' : pageOf.get(p.slug) ? (count>1 ? `Voir le projet · ${mediaCount(shownMedia(p))}` : 'Voir le projet') : 'Voir le projet',
@@ -372,7 +372,8 @@ export function workPage(){
     if(it.kind==='project'){
       const m=it.image, c=it.cover, ext=/^https?:/.test(it.href||'');
       media=img(m.image, m.srcset, m.width, m.height, m.alt, sizes);
-      const page = it.href ? { href:it.href, 'href-label':ext?'Voir le projet':(it.project.slug==='le-bol-den-face'||it.href.startsWith('/films/')?'Voir le film':it.count?`Voir le projet · ${it.count}`:'Voir le projet'), ...(ext?{ 'href-ext':'1' }:{}) } : {};
+      // Film hébergé : pas de lien vers sa page /films/ dans la visionneuse, on y regarde déjà le film.
+      const page = it.href && !it.href.startsWith('/films/') ? { href:it.href, 'href-label':ext?'Voir le projet':(it.project.slug==='le-bol-den-face'?'Voir le film':it.count?`Voir le projet · ${it.count}`:'Voir le projet'), ...(ext?{ 'href-ext':'1' }:{}) } : {};
       if(c?.kind==='youtube'){ video=true; view={ 'cat-open':'youtube', 'video-id':c.videoId, poster:c.img?c.img.src:m.image }; }
       else if(c?.kind==='file'){ video=true; view={ 'cat-open':'file', src:c.video.src, type:c.video.type, poster:c.img.src };
         // Film hébergé sur media.nolanarc.com : la tuile en joue l'extrait en muet, en boucle (src posé au premier affichage).
