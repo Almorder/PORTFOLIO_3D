@@ -2387,6 +2387,9 @@ html:not(.no-js) .cat-grid:not(.is-packed){visibility:hidden;animation:catReveal
 .cat-grid.is-focusing .cat-item:not(.is-hot){opacity:.5;filter:saturate(.6)}
 .cat-card{position:absolute;inset:0;color:var(--paper)}
 .cat-card__media{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+/* Film hébergé : l'extrait joue en muet par-dessus la couverture, qui reste visible tant qu'il charge. */
+.cat-card__loop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;pointer-events:none}
+.cat-card__media.is-looping .cat-card__loop{opacity:1}
 .cat-card__media img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
 .cat-item.is-hot .cat-card__media img{transform:scale(1.06)}
 .cat-card__play{position:absolute;z-index:2;top:10px;right:10px;display:grid;place-items:center;width:30px;height:30px;padding-left:2px;border-radius:50%;background:rgba(8,7,6,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--paper);font-size:10px;line-height:1;pointer-events:none}
