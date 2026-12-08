@@ -724,7 +724,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       button('+ Facture', 'ck-quick__btn', () => open('doc', preset('facture'))),
       button('+ Droit à l’image', 'ck-quick__btn', () => open('doc', preset('droit_image'))),
       button('+ Demande', 'ck-quick__btn', () => open('deal', { contact: c.id })),
-      nx?.msg ? button(`Envoyer : ${nx.row.step.label}`, `ck-quick__btn${nx.row.state === 'now' ? ' ck-quick__btn--accent' : ''}`, () => open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id })) : null
+      nx?.msg && relOf(c) !== 'partenaire' ? button(`Envoyer : ${nx.row.step.label}`, `ck-quick__btn${nx.row.state === 'now' ? ' ck-quick__btn--accent' : ''}`, () => open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id })) : null
     ]);
     const coords = el('dl', { className: 'ck-coords' }, [
       ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Instagram', c.instagram], ['Site web', c.website], ['Formulaire', c.contact_url], ['Adresse', c.address], ['Source', c.source]
@@ -740,7 +740,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       relOf(c) === 'partenaire' ? reachRow(c, () => open('contact', c.id)) : null,
       quick,
       el('div', { className: 'admin-grid' }, [
-        card('Parcours et prochain message', [
+        // Le parcours (réponse, devis, tournage…) est celui des clients : une fiche partenaire n'en a pas.
+        relOf(c) === 'partenaire' ? null : card('Parcours et prochain message', [
           nx ? el('p', { className: `ck-next${nx.row.state === 'now' ? ' is-now' : ''}` }, [el('strong', { textContent: `${nx.row.step.label} : ` }), el('span', { textContent: `${nx.row.step.when}. ${nx.row.step.why}` })]) : el('p', { className: 'admin-ok', textContent: 'Parcours terminé.' }),
           steps,
           actions(button('Ouvrir la carte des messages', 'admin-mini', () => open('messages', { contact: c.id, deal: deal?.id })), deal ? el('span', { className: 'ck-hint', textContent: `Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}` }) : null)
@@ -1408,7 +1409,10 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       const { error } = await client.from('crm_messages').insert({ contact_id: contact.id, deal_id: deal?.id || null, message_id: msg.id, channel: msg.channel, note: note.value.trim() || null, sent_at: new Date().toISOString() }).select().single();
       mark.disabled = false;
       if (error) return say(`Enregistrement impossible : ${error.message}`, 'error');
-      await load(); setDirty(false); open('contact', contact.id); say(`« ${msg.label} » marqué comme envoyé à ${fullName(contact)}.`, 'ok');
+      // Partenaire B2B : l'envoi fait avancer son affaire, comme « Marquer comme contacté ».
+      const pd = relOf(contact) === 'partenaire' ? (deal || activeDeal(contact)) : null;
+      if (pd && ['nouveau', 'contacte'].includes(pd.stage)) await client.from('crm_deals').update({ stage: 'contacte', next_action: 'Relance J+3', next_action_date: addDays(today(), 3) }).eq('id', pd.id);
+      await load(); setDirty(false); open('contact', contact.id); say(`« ${msg.label} » marqué comme envoyé à ${fullName(contact)}${pd ? ` : contacté, relance le ${shortDate(addDays(today(), 3))}` : ''}.`, 'ok');
     });
     if (send) {
       [subject, area].forEach(x => x.addEventListener('input', () => { send.href = href(); }));
