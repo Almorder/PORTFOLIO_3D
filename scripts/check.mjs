@@ -184,7 +184,8 @@ if((await readFile(join(dist,'sitemap.xml'),'utf8')).includes('/admin')) fail('A
   for(const [,src,alt] of bento.matchAll(/<img src="([^"]+)" alt="([^"]*)"/g)){
     if(!(src.startsWith('/')&&existing.has(src.slice(1)))&&src!==pj.find(p=>p.slug==='le-bol-den-face')?.poster) fail(`Home: bento image not served by the site (${src})`);
     if(!alt.trim()) fail(`Home: bento image without alt (${src})`); }
-  if(/<iframe|<video/i.test(bento)) fail('Home: no player may load in the bento before a click');
+  // Aucun lecteur avant un clic, sauf l'extrait muet d'un film hébergé (data-cat-loop, contrôlé plus bas : muet, preload none, sans src).
+  if(/<iframe|<video(?![^>]*\bdata-cat-loop\b)/i.test(bento)) fail('Home: no player may load in the bento before a click');
   if(/fetchpriority="high"/.test(bento)) fail('Home: the bento must not compete with the banner for loading priority');
   // Catalogue : images servies par le site, texte alternatif présent, aucun lecteur chargé d'avance.
   for(const [,src,alt] of workHtml.slice(workHtml.indexOf('data-cat-grid'),workHtml.indexOf('</ul>',workHtml.indexOf('data-cat-grid'))).matchAll(/<img src="([^"]+)"[^>]*alt="([^"]*)"/g)){ if(!(src.startsWith('/')&&existing.has(src.slice(1)))&&!/^https:\/\/(img\.youtube|i\.ytimg)\.com\//.test(src)) fail(`Work: catalogue image not served by the site (${src})`); if(!alt.trim()) fail(`Work: catalogue image without alt (${src})`); }

@@ -90,6 +90,7 @@ const tileImg=(src,alt,i,w,h,srcset,big=!i)=>`<img src="${esc(src)}"${srcset?` s
 export function bentoFocus(tiles=[], {eager=true}={}){
   return `<div class="bento" data-bento style="--bento-n:${tiles.length}">${tiles.map((t,i)=>`<article class="bento__tile${t.image||t.images?'':' is-blank'}${t.images?' bento__tile--slides':''}" data-bento-tile data-slot="${i}"${Object.entries(t.data||{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('')} style="view-transition-name:bento-${i};--k:${i}">
       ${t.images?`<span class="bento__slides" data-bento-slides data-count="${t.images.length}">${t.images.map((p,k)=>{ const img=tileImg(p.src,p.alt,1,p.width,p.height,p.srcset,i===0).replace('<img ',`<img class="${k?'':'is-on'}" `); return k ? img.replace(' src="',' data-src="').replace(' srcset="',' data-srcset="') : img; }).join('')}</span>`:t.image?(eager||i?tileImg(t.image,t.alt,eager?i:1,t.width,t.height,t.srcset,i===0):tileImg(t.image,t.alt,1,t.width,t.height,t.srcset,true).replace('loading="lazy"','loading="eager"')):''}
+      ${t.loop?`<video class="bento__loop" data-cat-loop data-src="${esc(t.loop)}" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>`:''}
       <div class="bento__text">
         <span class="bento__label">${esc(t.label)}</span>
         <h3>${esc(t.title)}</h3>

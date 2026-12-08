@@ -1118,6 +1118,7 @@ body.page-work .video-showcase h2{font-family:var(--serif);font-weight:500;lette
 .bento__tile[data-slot="0"] .bento__link{display:inline-flex;gap:8px;margin-top:6px;padding:13px 20px;border-radius:999px;background:var(--paper);color:var(--ink);font:600 11px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase}
 .bento__hit{position:absolute;inset:0;z-index:2;border:0;background:transparent;cursor:pointer}
 .bento__tile[data-slot="0"] .bento__hit{display:none}
+.bento__tile[data-slot="0"]:has(.bento__link){cursor:pointer}
 .bento__hit:focus-visible{outline:2px solid var(--paper);outline-offset:-6px;border-radius:18px}
 @media(hover:hover){.bento__tile:not([data-slot="0"]):hover>img{transform:scale(1.05)}.bento__tile:not([data-slot="0"]):hover .bento__label{opacity:1}}
 ::view-transition-group(bento-0),::view-transition-group(bento-1),::view-transition-group(bento-2),::view-transition-group(bento-3),::view-transition-group(bento-4){animation-duration:.62s;animation-timing-function:cubic-bezier(.3,.9,.1,1)}
@@ -2390,6 +2391,8 @@ html:not(.no-js) .cat-grid:not(.is-packed){visibility:hidden;animation:catReveal
 /* Film hébergé : l'extrait joue en muet par-dessus la couverture, qui reste visible tant qu'il charge. */
 .cat-card__loop{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;pointer-events:none}
 .cat-card__media.is-looping .cat-card__loop{opacity:1}
+.bento__loop{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .5s ease;pointer-events:none}
+.bento__tile.is-looping .bento__loop{opacity:1}
 .cat-card__media img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .8s var(--ease)}
 .cat-item.is-hot .cat-card__media img{transform:scale(1.06)}
 .cat-card__play{position:absolute;z-index:2;top:10px;right:10px;display:grid;place-items:center;width:30px;height:30px;padding-left:2px;border-radius:50%;background:rgba(8,7,6,.5);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:var(--paper);font-size:10px;line-height:1;pointer-events:none}

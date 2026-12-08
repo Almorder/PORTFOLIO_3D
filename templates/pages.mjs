@@ -80,7 +80,10 @@ const pageOf = new Map(projects.filter(p=>p.visible).map(p=>{
   usedPages.add(slug);
   return [p.slug,`/projet/${slug}/`];
 }));
-const projectHref = p => pageOf.get(p.slug) || (p.pageMode==='link' && p.link) || '';
+// Film hébergé (media.nolanarc.com) en couverture d'un projet : sa vidéo, et la page /films/ qui la montre (même fichier).
+const hostedCover = p => { const c=shownMedia(p).find(x=>x.key===p.cover)||shownMedia(p)[0]; return c?.kind==='file'&&c.video?.src?.startsWith(`${MEDIA_ORIGIN}/`) ? c.video : null; };
+const filmPageOf = p => { const v=hostedCover(p), f=v&&films.find(x=>mediaUrl(x.video)===v.src); return f ? `/films/${f.slug}/` : ''; };
+const projectHref = p => pageOf.get(p.slug) || (p.pageMode==='link' && p.link) || filmPageOf(p) || '';
 const projectMedia = (p,large) => {
   const m = shownMedia(p).find(x=>x.key===p.cover) || shownMedia(p)[0];
   if (!m) return null;
@@ -93,7 +96,7 @@ const projectItem = (p,i) => {
   const m = projectMedia(p,i===0), kind = mediaKind(p), own = projectHref(p), count = shownMedia(p).length;
   return { title:p.title, type:p.type||'', tags:[territoryTag[p.territory]||(kind==='photo'?'photo':'recits')], role:p.role||'', context:p.context||'', client:p.client||'', year:p.year||'', result:p.result||'',
     label:[p.type,p.year].filter(Boolean).join(' · ')||p.title, text:p.summary||'', image:m.image, width:m.width, height:m.height, alt:m.alt, srcset:m.srcset,
-    href: own, cta: !own ? '' : p.slug==='le-bol-den-face' ? 'Voir le film' : pageOf.get(p.slug) ? (count>1 ? `Voir le projet · ${mediaCount(shownMedia(p))}` : 'Voir le projet') : 'Voir le projet',
+    href: own, loop: hostedCover(p)?.src||'', cta: !own ? '' : p.slug==='le-bol-den-face'||own===filmPageOf(p) ? 'Voir le film' : pageOf.get(p.slug) ? (count>1 ? `Voir le projet · ${mediaCount(shownMedia(p))}` : 'Voir le projet') : 'Voir le projet',
     ...(kind==='instagram'&&p.instagramId ? { instagram:igUrl(p.instagramId) } : {}), project:p };
 };
 // Miniature d'une vidéo sociale : image envoyée depuis l'admin (ou tirée de la vidéo), sinon couverture du code.
