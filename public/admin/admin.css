@@ -264,3 +264,11 @@ a.admin-button{display:inline-flex;align-items:center;text-decoration:none}
 .ord-tabs{margin:0 0 12px}
 .ord-row.is-out{background:transparent;border-style:dashed}
 .ord-row.is-cut{margin-top:14px}
+
+/* Contact B2B en un clic : rangée de boutons (fiche et liste B2B). */
+.ck-reach{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.ck-table .ck-reach{margin:0;min-width:220px}
+.ck-reach__btn{display:inline-flex;align-items:center;min-height:40px;padding:8px 14px;border:1px solid var(--ad-ink);border-radius:999px;background:#fff;color:var(--ad-ink);font:600 14px/1.2 var(--body,sans-serif);text-decoration:none;cursor:pointer;white-space:nowrap}
+.ck-reach__btn:hover,.ck-reach__btn:focus-visible{background:var(--ad-ink);color:#fff}
+.ck-reach__btn--accent{border-color:#CC460C;background:#CC460C;color:#fff}
+.ck-reach__btn[hidden]{display:none}
