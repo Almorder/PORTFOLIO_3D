@@ -38,6 +38,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const CONTACT_COLUMNS = ['name', 'company', 'email', 'phone', 'address', 'source', 'notes'];
   const CONTACT_V2 = ['civility', 'first_name', 'last_name', 'client_type', 'siret'];
   const CONTACT_REL = ['relation'];
+  // Liens de contact (supabase/crm_contact_links.sql) : profil Instagram, site, page ou formulaire de contact.
+  const CONTACT_LINKS = ['instagram', 'website', 'contact_url'];
   const ACOMPTE_MODELE = 40; // pourcentage écrit dans les modèles de devis et de contrat
   let OFFERS = [];
   try { OFFERS = JSON.parse(root.dataset.offers || '[]'); } catch { OFFERS = []; }
@@ -45,7 +47,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const DOCS_V = root.dataset.docs || '1';
 
   const S = { contacts: [], deals: [], docs: [], events: [], sent: [], settings: { ...DEFAULTS }, missing: false, error: '', v2: true, needsDocs: false,
-    focus: null, docFilter: '', clientFilter: '', hasRelation: true, templates: [], hasTemplates: true, msgTree: 'client', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
+    focus: null, docFilter: '', clientFilter: '', hasRelation: true, hasLinks: true, templates: [], hasTemplates: true, msgTree: 'client', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
 
   // ------------------------------------------------------------ Outils
   const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -171,7 +173,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       client.from('crm_messages').select('*').order('sent_at'),
       client.from('crm_contacts').select('first_name').limit(1),
       client.from('crm_contacts').select('relation').limit(1),
-      client.from('crm_templates').select('*').order('position')
+      client.from('crm_templates').select('*').order('position'),
+      client.from('crm_contacts').select('contact_url').limit(1)
     ]);
     // Requêtes 6 à 8 : vérifient que documents_schema.sql et admin_v2_schema.sql ont été exécutés.
     S.needsDocs = Boolean(res[5].error);
@@ -179,6 +182,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     S.hasRelation = !res[8].error;
     S.hasTemplates = !res[9].error;
     S.templates = res[9].data || [];
+    S.hasLinks = !res[10].error;
     const error = res.slice(0, 5).find(r => r.error)?.error;
     if (error) {
       S.missing = /does not exist|schema cache|PGRST20|42P01/i.test(`${error.code} ${error.message}`);
@@ -505,7 +509,12 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const first = (v.first_name || '').trim(), last = (v.last_name || '').trim();
     v.name = [first, last].filter(Boolean).join(' ') || (v.name || '').trim() || (v.company || '').trim();
     if (v.siret) v.siret = String(v.siret).replace(/[^\d ]/g, '').trim() || null;
-    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : [])];
+    // Liens : « @compte » ou nom d'utilisateur → profil Instagram ; adresse sans https:// → complétée.
+    const url = x => { const t = String(x || '').trim(); return !t ? null : /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`; };
+    if ('instagram' in v) { const t = String(v.instagram || '').trim(); v.instagram = !t ? null : /^@?[A-Za-z0-9._]{1,30}$/.test(t) ? `https://www.instagram.com/${t.replace(/^@/, '')}/` : url(t)?.replace(/^http:/i, 'https:'); }
+    if ('website' in v) v.website = url(v.website);
+    if ('contact_url' in v) v.contact_url = url(v.contact_url);
+    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : []), ...(S.hasLinks ? CONTACT_LINKS : [])];
     return Object.fromEntries(Object.entries(v).filter(([k]) => allowed.includes(k)).map(([k, x]) => [k, x === '' ? null : x]));
   };
 
@@ -602,6 +611,40 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
 
   // Clients : liste
   const stateLabel = { sent: 'Envoyé', now: 'À envoyer maintenant', later: 'Plus tard', missed: 'Passé sans envoi', na: 'Non concerné' };
+  // Contact B2B en un clic : E-mail (message B2B dans le corps), Instagram, Formulaire, Appeler, Copier le message.
+  // Un bouton n'apparaît que si l'info existe. Après un contact, « Marquer comme contacté » passe l'affaire à l'étape
+  // contacte avec une relance à J+3. Le message est le modèle B2B « premier message » (crm_templates), [Prénom] rempli
+  // avec le prénom de la fiche (sinon le crochet reste visible, à compléter).
+  const b2bMessage = c => {
+    const t = S.templates.filter(x => x.tree === 'partenaire').sort((a, b) => a.position - b.position);
+    const body = (t.find(x => /premier/i.test(x.title)) || t[0])?.body || '';
+    return c?.first_name ? body.split('[Prénom]').join(c.first_name) : body;
+  };
+  const safeHref = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  const markContacted = async (c, after) => {
+    const d = activeDeal(c), next = { stage: 'contacte', next_action: 'Relance J+3', next_action_date: addDays(today(), 3) };
+    const saved = d ? await save('crm_deals', next, d.id)
+      : await save('crm_deals', { contact_id: c.id, title: `Partenariat · ${c.company || fullName(c) || c.name}`.slice(0, 200), offer: 'mariage', amount: 0, ...next });
+    if (saved) { after(); say(`${c.company || fullName(c)} : contacté, relance le ${shortDate(next.next_action_date)}.`, 'ok'); }
+  };
+  const reachRow = (c, after = () => go('b2b')) => {
+    const msg = b2bMessage(c), d = activeDeal(c);
+    const done = button('Marquer comme contacté', 'ck-reach__btn ck-reach__btn--accent', async () => { done.disabled = true; await markContacted(c, after); done.disabled = false; });
+    done.hidden = true;
+    const reveal = () => { if (!d || d.stage === 'nouveau') done.hidden = false; };
+    const link = (label, href, ext) => { if (!href) return null; const a = el('a', { className: 'ck-reach__btn', href, textContent: label }); if (ext) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } a.addEventListener('click', reveal); return a; };
+    const subject = 'Vidéaste et photographe de mariage · Nolan Arc';
+    const copy = msg ? button('Copier le message', 'ck-reach__btn', async () => { try { await navigator.clipboard.writeText(msg); say(c.first_name ? 'Message copié.' : 'Message copié. Pense à remplacer [Prénom].', c.first_name ? 'ok' : 'warn'); } catch { say('Copie impossible : ouvre Messages → B2B.', 'warn'); } reveal(); }) : null;
+    const row = el('div', { className: 'ck-reach' }, [
+      c.email ? link('E-mail', `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`) : null,
+      link('Instagram', safeHref(c.instagram), true),
+      link('Formulaire', safeHref(c.contact_url), true),
+      c.phone ? link('Appeler', `tel:${String(c.phone).replace(/[^\d+]/g, '')}`) : null,
+      copy, done
+    ].filter(Boolean));
+    return row;
+  };
+
   const contactTable = (rel, contacts) => {
     const b2b = rel === 'partenaire';
     const search = el('input', { type: 'search', className: 'admin-input', placeholder: 'Rechercher un prénom, un nom, une entreprise, un email', value: S.clientFilter });
@@ -615,7 +658,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
         const cells = [
           el('th', { scope: 'row' }, [button(fullName(c) || c.company || 'Sans nom', 'ck-link ck-strong', () => open('contact', c.id)), c.company && c.company !== fullName(c) ? el('small', { textContent: c.company }) : null]),
           el('td', {}, [pill(isPro(c) ? 'Pro' : 'Particulier', isPro(c) ? 'pro' : '')]),
-          el('td', {}, [c.email ? el('a', { href: `mailto:${c.email}`, textContent: c.email }) : null, c.phone ? el('small', {}, [el('a', { href: `tel:${c.phone.replace(/\s/g, '')}`, textContent: c.phone })]) : null]),
+          el('td', {}, b2b ? [reachRow(c)] : [c.email ? el('a', { href: `mailto:${c.email}`, textContent: c.email }) : null, c.phone ? el('small', {}, [el('a', { href: `tel:${c.phone.replace(/\s/g, '')}`, textContent: c.phone })]) : null]),
           el('td', { textContent: String(deals.length) })
         ];
         if (b2b) {
@@ -632,7 +675,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       if (!list.length) tbody.append(el('tr', {}, [el('td', { colSpan: 6, textContent: contacts.length ? 'Aucun résultat.' : 'Aucun contact.' })]));
     };
     search.addEventListener('input', render); render();
-    const heads = ['Contact', 'Type', 'Coordonnées', 'Projets', ...(b2b ? ['Prochaine relance', 'Étape'] : ['Prochain message', 'Encaissé'])];
+    const heads = ['Contact', 'Type', b2b ? 'Contacter' : 'Coordonnées', 'Projets', ...(b2b ? ['Prochaine relance', 'Étape'] : ['Prochain message', 'Encaissé'])];
     return el('div', {}, [search, el('div', { className: 'ck-table-wrap' }, [el('table', { className: 'ck-table' }, [el('thead', {}, [el('tr', {}, heads.map(h => el('th', { scope: 'col', textContent: h })))]), tbody])])]);
   };
   V.clients = relationView('client');
@@ -647,6 +690,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     { name: 'first_name', label: 'Prénom', autocomplete: 'off' }, { name: 'last_name', label: 'Nom', autocomplete: 'off' },
     { name: 'company', label: 'Entreprise' }, { name: 'siret', label: 'SIRET du client (si professionnel)', inputMode: 'numeric' },
     { name: 'email', label: 'Email', type: 'email' }, { name: 'phone', label: 'Téléphone', type: 'tel' },
+    ...(S.hasLinks ? [{ name: 'instagram', label: 'Instagram', autocomplete: 'off' }, { name: 'website', label: 'Site web', type: 'url', autocomplete: 'off' }, { name: 'contact_url', label: 'Formulaire de contact', type: 'url', autocomplete: 'off', full: true }] : []),
     { name: 'address', label: 'Adresse (imprimée sur les documents)', type: 'textarea', rows: 2, full: true },
     { name: 'source', label: 'Source', type: 'select', options: [['', 'Non précisée'], ...SOURCES.map(s => [s, s])] },
     { name: 'notes', label: 'Notes', type: 'textarea', full: true }
@@ -683,8 +727,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       nx?.msg ? button(`Envoyer : ${nx.row.step.label}`, `ck-quick__btn${nx.row.state === 'now' ? ' ck-quick__btn--accent' : ''}`, () => open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id })) : null
     ]);
     const coords = el('dl', { className: 'ck-coords' }, [
-      ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Adresse', c.address], ['Source', c.source]
-    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [k === 'Email' ? el('a', { href: `mailto:${v}`, textContent: v }) : k === 'Téléphone' ? el('a', { href: `tel:${String(v).replace(/\s/g, '')}`, textContent: v }) : el('span', { textContent: v })])]));
+      ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Instagram', c.instagram], ['Site web', c.website], ['Formulaire', c.contact_url], ['Adresse', c.address], ['Source', c.source]
+    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [k === 'Email' ? el('a', { href: `mailto:${v}`, textContent: v }) : k === 'Téléphone' ? el('a', { href: `tel:${String(v).replace(/\s/g, '')}`, textContent: v }) : ['Instagram', 'Site web', 'Formulaire'].includes(k) && safeHref(v) ? el('a', { href: safeHref(v), target: '_blank', rel: 'noopener noreferrer', textContent: v.replace(/^https?:\/\/(www\.)?/, '') }) : el('span', { textContent: v })])]));
     const steps = el('ol', { className: 'ck-mini-journey' }, j.rows.map(r => {
       const b = button('', `ck-mini-journey__step is-${r.state}`, () => { const m = pickMessage(r, deal); if (m) open('message', { msg: m.id, contact: c.id, deal: deal?.id }); }, `${r.step.label} : ${stateLabel[r.state]}${r.sent ? ` le ${shortDate(r.sent.sent_at)}` : ''}`);
       b.append(el('span', { className: 'ck-dot' }), el('span', { textContent: r.step.label }), el('small', { textContent: r.sent ? shortDate(r.sent.sent_at) : stateLabel[r.state] }));
@@ -693,6 +737,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return el('div', {}, [
       bar2(fullName(c) || c.company, [c.company && c.company !== fullName(c) ? c.company : '', isPro(c) ? 'Professionnel' : 'Particulier', deal ? `Projet en cours : ${deal.title}` : ''].filter(Boolean).join(' · '), back(listLabel, listView)),
       v2Notice(),
+      relOf(c) === 'partenaire' ? reachRow(c, () => open('contact', c.id)) : null,
       quick,
       el('div', { className: 'admin-grid' }, [
         card('Parcours et prochain message', [
