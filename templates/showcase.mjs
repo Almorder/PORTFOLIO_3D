@@ -95,7 +95,7 @@ export function bentoFocus(tiles=[], {eager=true}={}){
         <span class="bento__label">${esc(t.label)}</span>
         <h3>${esc(t.title)}</h3>
         ${t.text?`<p>${esc(t.text)}</p>`:''}
-        ${t.href?`<a class="bento__link" href="${esc(t.href)}"${Number.isInteger(t.stack)?` data-stack-goto="${t.stack}"`:''}>${esc(t.cta)} <span aria-hidden="true">↗</span></a>`:''}
+        ${t.href||t.film?`<a class="bento__link" href="${esc(t.href||t.film.src)}"${Number.isInteger(t.stack)?` data-stack-goto="${t.stack}"`:''}${t.film?Object.entries(t.film).map(([k,v])=>` data-${k}="${esc(v)}"`).join(''):''}>${esc(t.film?'Voir le film':t.cta)} <span aria-hidden="true">↗</span></a>`:''}
       </div>
       <button type="button" class="bento__hit" data-bento-focus aria-label="Mettre en avant : ${esc(t.title)}"></button>
     </article>`).join('')}</div>`;

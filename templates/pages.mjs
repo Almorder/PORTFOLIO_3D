@@ -80,6 +80,14 @@ const pageOf = new Map(projects.filter(p=>p.visible).map(p=>{
   usedPages.add(slug);
   return [p.slug,`/projet/${slug}/`];
 }));
+// Visionneuse de Work (photos, vidéos, films) : sur la page Work et sur l'accueil, où la tuile d'un film hébergé l'ouvre.
+const catViewer = `<dialog class="cat-viewer" data-cat-viewer aria-labelledby="cat-viewer-title">
+      <div class="cat-viewer__stage" data-cat-stage></div>
+      <div class="cat-viewer__bar"><p class="cat-viewer__caption"><strong id="cat-viewer-title" data-cat-title></strong><span data-cat-meta></span><span class="cat-viewer__count" data-cat-count></span></p>
+        <div class="cat-viewer__actions"><a class="cat-viewer__link" data-cat-link hidden></a><a class="cat-viewer__link" data-cat-ext target="_blank" rel="noopener noreferrer" hidden>Instagram <span aria-hidden="true">↗</span><span class="sr-only"> (nouvel onglet)</span></a><button type="button" class="cat-viewer__btn" data-cat-close aria-label="Fermer"><span aria-hidden="true">×</span></button></div></div>
+      <button type="button" class="cat-viewer__btn cat-viewer__nav cat-viewer__nav--prev" data-cat-prev aria-label="Réalisation précédente"><span aria-hidden="true">←</span></button>
+      <button type="button" class="cat-viewer__btn cat-viewer__nav cat-viewer__nav--next" data-cat-next aria-label="Réalisation suivante"><span aria-hidden="true">→</span></button>
+    </dialog>`;
 // Film hébergé (media.nolanarc.com) en couverture d'un projet : sa vidéo, et la page /films/ qui la montre (même fichier).
 const hostedCover = p => { const c=shownMedia(p).find(x=>x.key===p.cover)||shownMedia(p)[0]; return c?.kind==='file'&&c.video?.src?.startsWith(`${MEDIA_ORIGIN}/`) ? c.video : null; };
 const filmPageOf = p => { const v=hostedCover(p), f=v&&films.find(x=>mediaUrl(x.video)===v.src); return f ? `/films/${f.slug}/` : ''; };
@@ -93,10 +101,12 @@ const projectMedia = (p,large) => {
 };
 const featured = projects.filter(p=>p.visible&&projectMedia(p,false));
 const projectItem = (p,i) => {
-  const m = projectMedia(p,i===0), kind = mediaKind(p), own = projectHref(p), count = shownMedia(p).length;
+  const m = projectMedia(p,i===0), kind = mediaKind(p), own = projectHref(p), count = shownMedia(p).length, hv = hostedCover(p);
+  // Film hébergé : sur l'accueil, la tuile ouvre la visionneuse de Work (son, plein écran, reprise au même instant).
+  const film = hv ? { 'cat-open':'file', src:hv.src, type:hv.type, poster:m.full||m.image, title:p.title, meta:[p.type,p.year].filter(Boolean).join(' · '), ratio:(hv.width/hv.height).toFixed(4), ...(own ? { href:own, 'href-label':own===filmPageOf(p)?'Voir le film':'Voir le projet' } : {}) } : null;
   return { title:p.title, type:p.type||'', tags:[territoryTag[p.territory]||(kind==='photo'?'photo':'recits')], role:p.role||'', context:p.context||'', client:p.client||'', year:p.year||'', result:p.result||'',
     label:[p.type,p.year].filter(Boolean).join(' · ')||p.title, text:p.summary||'', image:m.image, width:m.width, height:m.height, alt:m.alt, srcset:m.srcset,
-    href: own, loop: hostedCover(p)?.src||'', cta: !own ? '' : p.slug==='le-bol-den-face'||own===filmPageOf(p) ? 'Voir le film' : pageOf.get(p.slug) ? (count>1 ? `Voir le projet · ${mediaCount(shownMedia(p))}` : 'Voir le projet') : 'Voir le projet',
+    href: own, loop: hv?.src||'', film, cta: !own ? '' : p.slug==='le-bol-den-face'||own===filmPageOf(p) ? 'Voir le film' : pageOf.get(p.slug) ? (count>1 ? `Voir le projet · ${mediaCount(shownMedia(p))}` : 'Voir le projet') : 'Voir le projet',
     ...(kind==='instagram'&&p.instagramId ? { instagram:igUrl(p.instagramId) } : {}), project:p };
 };
 // Miniature d'une vidéo sociale : image envoyée depuis l'admin (ou tirée de la vidéo), sinon couverture du code.
@@ -249,6 +259,7 @@ export function homePage(){
       <div class="wk-selection home-selection" id="selection" data-work-views>
       <div class="wk-panel" data-work-panel="grid">
         <div class="bento-section">${bentoFocus(bentoTiles,{eager:false})}${bentoMore(moreTiles)}</div>
+        ${bentoTiles.some(t=>t.film) ? catViewer : ''}
         <dl class="wk-fiche" data-fiche aria-live="polite" aria-label="Fiche du projet mis en avant">
           <div class="wk-fiche__title"><dt>Projet</dt><dd data-fiche-field="title">${esc(first.title)}</dd></div>
           ${ficheFields.map(([k,l])=>`<div data-fiche-row="${k}"${first[k]?'':' hidden'}><dt>${l}</dt><dd data-fiche-field="${k}">${esc(first[k]||'')}</dd></div>`).join('')}
@@ -361,7 +372,7 @@ export function workPage(){
     if(it.kind==='project'){
       const m=it.image, c=it.cover, ext=/^https?:/.test(it.href||'');
       media=img(m.image, m.srcset, m.width, m.height, m.alt, sizes);
-      const page = it.href ? { href:it.href, 'href-label':ext?'Voir le projet':(it.project.slug==='le-bol-den-face'?'Voir le film':it.count?`Voir le projet · ${it.count}`:'Voir le projet'), ...(ext?{ 'href-ext':'1' }:{}) } : {};
+      const page = it.href ? { href:it.href, 'href-label':ext?'Voir le projet':(it.project.slug==='le-bol-den-face'||it.href.startsWith('/films/')?'Voir le film':it.count?`Voir le projet · ${it.count}`:'Voir le projet'), ...(ext?{ 'href-ext':'1' }:{}) } : {};
       if(c?.kind==='youtube'){ video=true; view={ 'cat-open':'youtube', 'video-id':c.videoId, poster:c.img?c.img.src:m.image }; }
       else if(c?.kind==='file'){ video=true; view={ 'cat-open':'file', src:c.video.src, type:c.video.type, poster:c.img.src };
         // Film hébergé sur media.nolanarc.com : la tuile en joue l'extrait en muet, en boucle (src posé au premier affichage).
@@ -394,13 +405,7 @@ export function workPage(){
       <ul class="cat-grid" data-cat-grid>${catalogItems.map(card).join('')}</ul>
       <p class="cat__empty" data-cat-empty hidden>Rien dans cette catégorie pour l’instant. <a href="/work/" data-cat-reset>Voir toutes les réalisations</a></p>
     </section>
-    <dialog class="cat-viewer" data-cat-viewer aria-labelledby="cat-viewer-title">
-      <div class="cat-viewer__stage" data-cat-stage></div>
-      <div class="cat-viewer__bar"><p class="cat-viewer__caption"><strong id="cat-viewer-title" data-cat-title></strong><span data-cat-meta></span><span class="cat-viewer__count" data-cat-count></span></p>
-        <div class="cat-viewer__actions"><a class="cat-viewer__link" data-cat-link hidden></a><a class="cat-viewer__link" data-cat-ext target="_blank" rel="noopener noreferrer" hidden>Instagram <span aria-hidden="true">↗</span><span class="sr-only"> (nouvel onglet)</span></a><button type="button" class="cat-viewer__btn" data-cat-close aria-label="Fermer"><span aria-hidden="true">×</span></button></div></div>
-      <button type="button" class="cat-viewer__btn cat-viewer__nav cat-viewer__nav--prev" data-cat-prev aria-label="Réalisation précédente"><span aria-hidden="true">←</span></button>
-      <button type="button" class="cat-viewer__btn cat-viewer__nav cat-viewer__nav--next" data-cat-next aria-label="Réalisation suivante"><span aria-hidden="true">→</span></button>
-    </dialog>
+    ${catViewer}
     ${pricingSection({ workCount: catalogCount })}
     <section class="v16-testimonials" id="retours">
       <header class="fab-section-heading motion-reveal"><div><h2>Avis.</h2></div><p>Ce qu’ils ont apprécié chez moi.</p></header>
