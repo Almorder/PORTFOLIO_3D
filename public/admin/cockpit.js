@@ -378,8 +378,22 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       button('+ Nouveau document', 'ck-quick__btn', () => open('newdoc', {})),
       button(firstMsg ? `Prochain message : ${firstMsg.text.replace(/^Envoyer /, '')}` : 'Messages : carte du parcours', 'ck-quick__btn ck-quick__btn--accent', () => (firstMsg ? firstMsg.go() : open('messages', null)))
     ]);
+    const batch = b2bBatch();
+    const doneAll = batch.length ? (() => {
+      const b = button(`Tout marquer comme envoyé (${batch.length} partenaire${batch.length > 1 ? 's' : ''})`, 'admin-button ck-doneall');
+      let armed = null;
+      b.addEventListener('click', async () => {
+        if (!armed) { b.textContent = `Confirmer : ${batch.length} message${batch.length > 1 ? 's' : ''} envoyé${batch.length > 1 ? 's' : ''}`; armed = setTimeout(() => { armed = null; b.textContent = `Tout marquer comme envoyé (${batch.length} partenaire${batch.length > 1 ? 's' : ''})`; }, 6000); return; }
+        clearTimeout(armed); b.disabled = true;
+        const results = await Promise.all(batch.map(({ d, patch }) => client.from('crm_deals').update(patch).eq('id', d.id)));
+        const failed = results.filter(r => r.error);
+        await load(); go('pilotage');
+        say(failed.length ? `${batch.length - failed.length} partenaire(s) mis à jour, ${failed.length} en erreur : ${failed[0].error.message}` : `${batch.length} partenaire${batch.length > 1 ? 's' : ''} marqué${batch.length > 1 ? 's' : ''} comme envoyé${batch.length > 1 ? 's' : ''}.`, failed.length ? 'error' : 'ok');
+      });
+      return b;
+    })() : null;
     const todoCard = card('À faire maintenant', todo.length
-      ? [el('ul', { className: 'ck-list ck-todo' }, todo.slice(0, 10).map(item => el('li', { className: item.late ? 'is-late' : '' }, [pill(item.type, item.type === 'Message' ? 'msg' : item.late ? 'late' : ''), button(item.text, 'ck-link', item.go), el('time', { textContent: shortDate(item.when) })]))),
+      ? [doneAll, el('ul', { className: 'ck-list ck-todo' }, todo.slice(0, 10).map(item => el('li', { className: item.late ? 'is-late' : '' }, [pill(item.type, item.type === 'Message' ? 'msg' : item.late ? 'late' : ''), button(item.text, 'ck-link', item.go), el('time', { textContent: shortDate(item.when) })]))),
         todo.length > 10 ? el('p', { className: 'ck-hint', textContent: `Et ${todo.length - 10} autre(s).` }) : null]
       : [el('p', { className: 'admin-ok', textContent: 'Rien en attente. Tout est à jour.' })], 'admin-card--wide ck-card-todo');
     const agenda = upcoming(30);
@@ -456,7 +470,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
           const move = el('select', { className: 'ck-move' });
           move.setAttribute('aria-label', `Étape de ${d.title}`);
           stagesFor(rel).forEach(([sid, sl]) => move.append(el('option', { value: sid, textContent: sl, selected: sid === d.stage })));
-          move.addEventListener('change', async () => { move.disabled = true; if (await save('crm_deals', { stage: move.value }, d.id)) { go(view); say(`« ${d.title} » : ${stageLabel(d, move.value)}.`, 'ok'); } });
+          move.addEventListener('change', async () => { move.disabled = true; if (await save('crm_deals', stagePatch(d, move.value), d.id)) { go(view); say(`« ${d.title} » : ${stageLabel(d, move.value)}.`, 'ok'); } });
           const late = d.next_action_date && d.next_action_date < t;
           return el('article', { className: `ck-card${late ? ' is-late' : ''}` }, [
             button(d.title, 'ck-card__title', () => open('deal', d.id)),
@@ -580,6 +594,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       if (!contactId && (c.first_name || c.last_name || c.company)) { const created = await save('crm_contacts', contactRow({ ...c, client_type: c.company ? 'professionnel' : 'particulier', relation: c.relation || startRel })); if (!created) { submit.disabled = false; return; } contactId = created.id; }
       row.contact_id = contactId || null; row.amount = row.amount || 0;
       if (!stagesFor(relOf(contactOf(row.contact_id) || { relation: newContact.read().relation })).some(([id]) => id === row.stage)) row.stage = 'nouveau';
+      if (deal && row.stage === 'contacte' && deal.stage !== 'contacte' && row.next_action === (deal.next_action || null) && relOf(contactOf(row.contact_id)) === 'partenaire') Object.assign(row, contactedPatch());
       const saved = await save('crm_deals', row, deal?.id);
       submit.disabled = false;
       if (saved) { setDirty(false); open('deal', saved.id); say(deal ? 'Demande enregistrée.' : 'Demande créée.', 'ok'); }
@@ -618,6 +633,20 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   // contacte avec une relance à J+3. Le message est le modèle B2B « premier message » (crm_templates), [Prénom] rempli
   // avec le prénom de la fiche. Si la fiche a un message personnalisé (crm_contacts.b2b_message), c'est lui qui part.
   // Sans prénom : « Bonjour à l'équipe de <Entreprise>, ». [élément de personnalisation] reste visible, à compléter.
+  // Passage d'un partenaire à « Contacté » : relance à J+3, quel que soit l'endroit où on le fait (pipeline, fiche, Pilotage).
+  const contactedPatch = () => ({ stage: 'contacte', next_action: 'Relance J+3', next_action_date: addDays(today(), 3) });
+  const stagePatch = (d, stage) => (dealRel(d) === 'partenaire' && stage === 'contacte' && d.stage !== 'contacte' ? contactedPatch() : { stage });
+  // Relance faite : on programme la suivante (J+3 → J+7 → J+14). Après J+14, rien d'automatique : c'est à Nolan de décider.
+  const nextRelance = d => { const n = Number(/J\+(\d+)/.exec(d.next_action || '')?.[1]); return n === 3 ? { next_action: 'Relance J+7', next_action_date: addDays(today(), 4) } : n === 7 ? { next_action: 'Relance J+14', next_action_date: addDays(today(), 7) } : null; };
+  // Partenaires B2B à passer d'un coup depuis Pilotage : premiers messages à envoyer (Nouveau) et relances arrivées à échéance.
+  const b2bBatch = () => {
+    const t = today(), list = [];
+    S.deals.filter(d => dealRel(d) === 'partenaire' && d.next_action_date && d.next_action_date <= t).forEach(d => {
+      const patch = d.stage === 'nouveau' ? contactedPatch() : d.stage === 'contacte' ? nextRelance(d) : null;
+      if (patch) list.push({ d, patch });
+    });
+    return list;
+  };
   const b2bFirst = () => { const t = S.templates.filter(x => x.tree === 'partenaire').sort((a, b) => a.position - b.position); return t.find(x => /premier/i.test(x.title)) || t[0] || null; };
   const teamOf = name => { const n = String(name || '').trim(); return /^le\s/i.test(n) ? `du ${n.slice(3)}` : /^les\s/i.test(n) ? `des ${n.slice(4)}` : /^[aeiouyhàâéèêëîïôöûüœ]/i.test(n) ? `d'${n}` : `de ${n}`; };
   const greetB2B = (body, c) => {
@@ -628,7 +657,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const b2bMessage = c => (c?.b2b_message && c.b2b_message.trim()) || greetB2B(b2bFirst()?.body, c);
   const safeHref = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   const markContacted = async (c, after) => {
-    const d = activeDeal(c), next = { stage: 'contacte', next_action: 'Relance J+3', next_action_date: addDays(today(), 3) };
+    const d = activeDeal(c), next = contactedPatch();
     const saved = d ? await save('crm_deals', next, d.id)
       : await save('crm_deals', { contact_id: c.id, title: `Partenariat · ${c.company || fullName(c) || c.name}`.slice(0, 200), offer: 'mariage', amount: 0, ...next });
     if (saved) { after(); say(`${c.company || fullName(c)} : contacté, relance le ${shortDate(next.next_action_date)}.`, 'ok'); }
