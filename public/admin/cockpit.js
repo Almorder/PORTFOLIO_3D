@@ -174,7 +174,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       client.from('crm_contacts').select('first_name').limit(1),
       client.from('crm_contacts').select('relation').limit(1),
       client.from('crm_templates').select('*').order('position'),
-      client.from('crm_contacts').select('contact_url').limit(1)
+      client.from('crm_contacts').select('contact_url').limit(1),
+      client.from('crm_contacts').select('b2b_message').limit(1)
     ]);
     // Requêtes 6 à 8 : vérifient que documents_schema.sql et admin_v2_schema.sql ont été exécutés.
     S.needsDocs = Boolean(res[5].error);
@@ -183,6 +184,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     S.hasTemplates = !res[9].error;
     S.templates = res[9].data || [];
     S.hasLinks = !res[10].error;
+    S.hasB2BMsg = !res[11].error;
     const error = res.slice(0, 5).find(r => r.error)?.error;
     if (error) {
       S.missing = /does not exist|schema cache|PGRST20|42P01/i.test(`${error.code} ${error.message}`);
@@ -514,7 +516,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     if ('instagram' in v) { const t = String(v.instagram || '').trim(); v.instagram = !t ? null : /^@?[A-Za-z0-9._]{1,30}$/.test(t) ? `https://www.instagram.com/${t.replace(/^@/, '')}/` : url(t)?.replace(/^http:/i, 'https:'); }
     if ('website' in v) v.website = url(v.website);
     if ('contact_url' in v) v.contact_url = url(v.contact_url);
-    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : []), ...(S.hasLinks ? CONTACT_LINKS : [])];
+    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : []), ...(S.hasLinks ? CONTACT_LINKS : []), ...(S.hasB2BMsg ? ['b2b_message'] : [])];
     return Object.fromEntries(Object.entries(v).filter(([k]) => allowed.includes(k)).map(([k, x]) => [k, x === '' ? null : x]));
   };
 
@@ -614,12 +616,16 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   // Contact B2B en un clic : E-mail (message B2B dans le corps), Instagram, Formulaire, Appeler, Copier le message.
   // Un bouton n'apparaît que si l'info existe. Après un contact, « Marquer comme contacté » passe l'affaire à l'étape
   // contacte avec une relance à J+3. Le message est le modèle B2B « premier message » (crm_templates), [Prénom] rempli
-  // avec le prénom de la fiche (sinon le crochet reste visible, à compléter).
-  const b2bMessage = c => {
-    const t = S.templates.filter(x => x.tree === 'partenaire').sort((a, b) => a.position - b.position);
-    const body = (t.find(x => /premier/i.test(x.title)) || t[0])?.body || '';
-    return c?.first_name ? body.split('[Prénom]').join(c.first_name) : body;
+  // avec le prénom de la fiche. Si la fiche a un message personnalisé (crm_contacts.b2b_message), c'est lui qui part.
+  // Sans prénom : « Bonjour à l'équipe de <Entreprise>, ». [élément de personnalisation] reste visible, à compléter.
+  const b2bFirst = () => { const t = S.templates.filter(x => x.tree === 'partenaire').sort((a, b) => a.position - b.position); return t.find(x => /premier/i.test(x.title)) || t[0] || null; };
+  const teamOf = name => { const n = String(name || '').trim(); return /^le\s/i.test(n) ? `du ${n.slice(3)}` : /^les\s/i.test(n) ? `des ${n.slice(4)}` : /^[aeiouyhàâéèêëîïôöûüœ]/i.test(n) ? `d'${n}` : `de ${n}`; };
+  const greetB2B = (body, c) => {
+    const text = String(body || '');
+    if (c?.first_name) return text.split('[Prénom]').join(c.first_name);
+    return c?.company ? text.replace('Bonjour [Prénom],', `Bonjour à l'équipe ${teamOf(c.company)},`) : text;
   };
+  const b2bMessage = c => (c?.b2b_message && c.b2b_message.trim()) || greetB2B(b2bFirst()?.body, c);
   const safeHref = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
   const markContacted = async (c, after) => {
     const d = activeDeal(c), next = { stage: 'contacte', next_action: 'Relance J+3', next_action_date: addDays(today(), 3) };
@@ -634,7 +640,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const reveal = () => { if (!d || d.stage === 'nouveau') done.hidden = false; };
     const link = (label, href, ext) => { if (!href) return null; const a = el('a', { className: 'ck-reach__btn', href, textContent: label }); if (ext) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } a.addEventListener('click', reveal); return a; };
     const subject = 'Vidéaste et photographe de mariage · Nolan Arc';
-    const copy = msg ? button('Copier le message', 'ck-reach__btn', async () => { try { await navigator.clipboard.writeText(msg); say(c.first_name ? 'Message copié.' : 'Message copié. Pense à remplacer [Prénom].', c.first_name ? 'ok' : 'warn'); } catch { say('Copie impossible : ouvre Messages → B2B.', 'warn'); } reveal(); }) : null;
+    const copy = msg ? button('Copier le message', 'ck-reach__btn', async () => { try { await navigator.clipboard.writeText(msg); say(/\[[^\]]+\]/.test(msg) ? 'Message copié. Il reste un crochet à compléter.' : 'Message copié.', /\[[^\]]+\]/.test(msg) ? 'warn' : 'ok'); } catch { say('Copie impossible : ouvre Messages → B2B.', 'warn'); } reveal(); }) : null;
     const row = el('div', { className: 'ck-reach' }, [
       c.email ? link('E-mail', `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`) : null,
       link('Instagram', safeHref(c.instagram), true),
@@ -683,7 +689,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   V.demandes = V.clients; // anciens liens internes vers « Demandes et projets »
 
   // Fiche client : le centre de tout ce qui concerne une personne.
-  const contactFields = () => [
+  const contactFields = rel => [
     ...(S.hasRelation ? [{ name: 'relation', label: 'Relation', type: 'select', options: RELATIONS }] : []),
     { name: 'civility', label: 'Civilité (facultatif)', type: 'select', options: [['', 'Aucune'], ['Mme', 'Mme'], ['M.', 'M.']] },
     { name: 'client_type', label: 'Type de client', type: 'select', options: CLIENT_TYPES },
@@ -693,6 +699,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     ...(S.hasLinks ? [{ name: 'instagram', label: 'Instagram', autocomplete: 'off' }, { name: 'website', label: 'Site web', type: 'url', autocomplete: 'off' }, { name: 'contact_url', label: 'Formulaire de contact', type: 'url', autocomplete: 'off', full: true }] : []),
     { name: 'address', label: 'Adresse (imprimée sur les documents)', type: 'textarea', rows: 2, full: true },
     { name: 'source', label: 'Source', type: 'select', options: [['', 'Non précisée'], ...SOURCES.map(s => [s, s])] },
+    ...(S.hasB2BMsg && rel === 'partenaire' ? [{ name: 'b2b_message', label: 'Message B2B', type: 'textarea', full: true, rows: 10 }] : []),
     { name: 'notes', label: 'Notes', type: 'textarea', full: true }
   ].filter(f => S.v2 || !CONTACT_V2.includes(f.name) || ['first_name', 'last_name'].includes(f.name));
 
@@ -701,7 +708,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const presetRel = !c && S.focus?.rel === 'partenaire' ? 'partenaire' : 'client';
     const values = c ? { ...c, ...(c.first_name || c.last_name ? {} : splitName(c.name)), client_type: c.client_type || (c.company ? 'professionnel' : 'particulier'), relation: relOf(c) } : { client_type: presetRel === 'partenaire' ? 'professionnel' : 'particulier', relation: presetRel };
     const listView = REL_VIEW[c ? relOf(c) : presetRel], listLabel = (c ? relOf(c) : presetRel) === 'partenaire' ? 'B2B' : 'Clients';
-    const f = form(contactFields(), values);
+    const f = form(contactFields(c ? relOf(c) : presetRel), values);
     f.node.addEventListener('input', () => setDirty(true));
     const submit = button(c ? 'Enregistrer la fiche' : 'Créer le client', 'admin-button', async () => {
       const row = contactRow(f.read());
@@ -1281,7 +1288,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return cats.map(cat => el('section', { className: 'tp-cat' }, [
       el('h2', { className: 'ck-section-title', textContent: cat || 'Sans catégorie' }),
       el('div', { className: 'tp-list' }, list.filter(t => (t.category || '') === cat).map(t => {
-        const text = fillName(t.body, contact);
+        const text = tree === 'partenaire' && contact && t.id === b2bFirst()?.id ? b2bMessage(contact) : tree === 'partenaire' ? greetB2B(t.body, contact) : fillName(t.body, contact);
         const copy = button('Copier', 'admin-button', async () => { try { await navigator.clipboard.writeText(text); say(`« ${t.title} » copié.`, 'ok'); } catch { say('Copie impossible : sélectionne le texte.', 'warn'); } });
         copy.disabled = !text;
         return el('article', { className: 'tp-item' }, [
