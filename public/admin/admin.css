@@ -272,3 +272,4 @@ a.admin-button{display:inline-flex;align-items:center;text-decoration:none}
 .ck-reach__btn:hover,.ck-reach__btn:focus-visible{background:var(--ad-ink);color:#fff}
 .ck-reach__btn--accent{border-color:#CC460C;background:#CC460C;color:#fff}
 .ck-reach__btn[hidden]{display:none}
+.ck-doneall{margin:0 0 12px}
