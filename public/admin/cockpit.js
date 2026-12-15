@@ -38,6 +38,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const CONTACT_COLUMNS = ['name', 'company', 'email', 'phone', 'address', 'source', 'notes'];
   const CONTACT_V2 = ['civility', 'first_name', 'last_name', 'client_type', 'siret'];
   const CONTACT_REL = ['relation'];
+  // Tags des partenaires (colonne text[] crm_contacts.tags, supabase/crm_contact_tags.sql) : vocabulaire de départ, saisie libre en plus.
+  const TAG_VOCAB = ['Wedding planner', 'Lieu de réception', 'Château', 'Domaine', 'Ferme', 'Salle', 'Musique', 'mariages.net', 'Bridebook', 'Instagram connu'];
   // Liens de contact (supabase/crm_contact_links.sql) : profil Instagram, site, page ou formulaire de contact.
   const CONTACT_LINKS = ['instagram', 'website', 'contact_url'];
   const ACOMPTE_MODELE = 40; // pourcentage écrit dans les modèles de devis et de contrat
@@ -47,7 +49,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const DOCS_V = root.dataset.docs || '1';
 
   const S = { contacts: [], deals: [], docs: [], events: [], sent: [], settings: { ...DEFAULTS }, missing: false, error: '', v2: true, needsDocs: false,
-    focus: null, docFilter: '', clientFilter: '', hasRelation: true, hasLinks: true, templates: [], hasTemplates: true, msgTree: 'client', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
+    focus: null, docFilter: '', clientFilter: '', hasRelation: true, hasLinks: true, hasTags: true, tagFilter: { b2b: [], relances: [] }, templates: [], hasTemplates: true, msgTree: 'client', docTab: 'tous', showLost: false, year: new Date().getFullYear(), autoPrint: false };
 
   // ------------------------------------------------------------ Outils
   const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
@@ -175,7 +177,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       client.from('crm_contacts').select('relation').limit(1),
       client.from('crm_templates').select('*').order('position'),
       client.from('crm_contacts').select('contact_url').limit(1),
-      client.from('crm_contacts').select('b2b_message').limit(1)
+      client.from('crm_contacts').select('b2b_message').limit(1),
+      client.from('crm_contacts').select('tags').limit(1)
     ]);
     // Requêtes 6 à 8 : vérifient que documents_schema.sql et admin_v2_schema.sql ont été exécutés.
     S.needsDocs = Boolean(res[5].error);
@@ -185,6 +188,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     S.templates = res[9].data || [];
     S.hasLinks = !res[10].error;
     S.hasB2BMsg = !res[11].error;
+    S.hasTags = !res[12].error;
     const error = res.slice(0, 5).find(r => r.error)?.error;
     if (error) {
       S.missing = /does not exist|schema cache|PGRST20|42P01/i.test(`${error.code} ${error.message}`);
@@ -459,7 +463,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   const pipeline = rel => {
     const view = REL_VIEW[rel], money_ = rel === 'client';
     const stages = stagesFor(rel).filter(([id]) => S.showLost || id !== 'perdu');
-    const deals = S.deals.filter(d => dealRel(d) === rel);
+    const deals = S.deals.filter(d => dealRel(d) === rel && (rel !== 'partenaire' || byTags('b2b')(contactOf(d.contact_id) || {})));
     const t = today();
     return el('div', { className: 'ck-board' }, stages.map(([id, label]) => {
       const list = deals.filter(d => d.stage === id);
@@ -475,6 +479,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
           return el('article', { className: `ck-card${late ? ' is-late' : ''}` }, [
             button(d.title, 'ck-card__title', () => open('deal', d.id)),
             el('p', { textContent: [displayName(contact), money_ ? offerLabel(d.offer) : ''].filter(Boolean).join(' · ') }),
+            rel === 'partenaire' ? tagPills(contact) : null,
             money_ ? el('p', { className: 'ck-card__meta' }, [el('strong', { textContent: money(d.amount) }), d.event_date ? el('span', { textContent: `Date : ${shortDate(d.event_date)}` }) : null]) : null,
             d.next_action ? el('p', { className: 'ck-card__next', textContent: `${d.next_action}${d.next_action_date ? ` (${shortDate(d.next_action_date)})` : ''}` }) : null,
             move
@@ -485,17 +490,21 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   };
   const relationView = rel => guard(() => {
     const view = REL_VIEW[rel], label = rel === 'client' ? 'Clients' : 'B2B';
-    const contacts = S.contacts.filter(c => relOf(c) === rel);
+    const all = S.contacts.filter(c => relOf(c) === rel);
+    const contacts = rel === 'partenaire' ? all.filter(byTags('b2b')) : all;
+    const dueNow = rel === 'partenaire' ? relancesDue().length : 0;
     return el('div', {}, [
       bar2(label, '',
+        rel === 'partenaire' ? button(`Relances du jour${dueNow ? ` (${dueNow})` : ''}`, 'admin-mini', () => open('relances', null)) : null,
         button(S.showLost ? 'Masquer les perdues' : 'Voir les perdues', 'admin-mini', () => { S.showLost = !S.showLost; go(view); }),
         button(rel === 'client' ? '+ Nouveau client' : '+ Nouveau contact B2B', 'admin-mini', () => open('contact', { rel })),
         button(rel === 'client' ? '+ Nouvelle demande' : '+ Nouvelle affaire B2B', 'admin-button', () => open('deal', { rel }))),
       v2Notice(),
+      rel === 'partenaire' && S.hasTags ? tagFilterBar('b2b', 'b2b', all) : null,
       dueCard(rel),
       el('h2', { className: 'ck-section-title', textContent: 'Pipeline' }),
       pipeline(rel),
-      el('h2', { className: 'ck-section-title', textContent: `Contacts (${contacts.length})` }),
+      el('h2', { className: 'ck-section-title', textContent: rel === 'partenaire' && contacts.length !== all.length ? `Contacts (${contacts.length} sur ${all.length})` : `Contacts (${contacts.length})` }),
       contactTable(rel, contacts)
     ]);
   });
@@ -519,18 +528,19 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return out;
   };
   const splitName = full => { const parts = String(full || '').trim().split(/\s+/).filter(Boolean); return { first_name: parts[0] || '', last_name: parts.slice(1).join(' ') }; };
+  // Liens : « @compte » ou nom d'utilisateur → profil Instagram ; adresse sans https:// → complétée.
+  const urlOf = x => { const t = String(x || '').trim(); return !t ? null : /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`; };
+  const instaOf = x => { const t = String(x || '').trim(); return !t ? null : /^@?[A-Za-z0-9._]{1,30}$/.test(t) ? `https://www.instagram.com/${t.replace(/^@/, '')}/` : urlOf(t)?.replace(/^http:/i, 'https:'); };
   // Ligne à envoyer pour un client : nom toujours rempli, colonnes v2 seulement si la base est à jour.
   const contactRow = values => {
     const v = { ...values };
     const first = (v.first_name || '').trim(), last = (v.last_name || '').trim();
     v.name = [first, last].filter(Boolean).join(' ') || (v.name || '').trim() || (v.company || '').trim();
     if (v.siret) v.siret = String(v.siret).replace(/[^\d ]/g, '').trim() || null;
-    // Liens : « @compte » ou nom d'utilisateur → profil Instagram ; adresse sans https:// → complétée.
-    const url = x => { const t = String(x || '').trim(); return !t ? null : /^https?:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`; };
-    if ('instagram' in v) { const t = String(v.instagram || '').trim(); v.instagram = !t ? null : /^@?[A-Za-z0-9._]{1,30}$/.test(t) ? `https://www.instagram.com/${t.replace(/^@/, '')}/` : url(t)?.replace(/^http:/i, 'https:'); }
-    if ('website' in v) v.website = url(v.website);
-    if ('contact_url' in v) v.contact_url = url(v.contact_url);
-    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : []), ...(S.hasLinks ? CONTACT_LINKS : []), ...(S.hasB2BMsg ? ['b2b_message'] : [])];
+    if ('instagram' in v) v.instagram = instaOf(v.instagram);
+    if ('website' in v) v.website = urlOf(v.website);
+    if ('contact_url' in v) v.contact_url = urlOf(v.contact_url);
+    const allowed = [...CONTACT_COLUMNS, ...(S.v2 ? CONTACT_V2 : []), ...(S.hasRelation ? CONTACT_REL : []), ...(S.hasLinks ? CONTACT_LINKS : []), ...(S.hasB2BMsg ? ['b2b_message'] : []), ...(S.hasTags ? ['tags'] : [])];
     return Object.fromEntries(Object.entries(v).filter(([k]) => allowed.includes(k)).map(([k, x]) => [k, x === '' ? null : x]));
   };
 
@@ -648,7 +658,17 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return list;
   };
   const b2bFirst = () => { const t = S.templates.filter(x => x.tree === 'partenaire').sort((a, b) => a.position - b.position); return t.find(x => /premier/i.test(x.title)) || t[0] || null; };
-  const teamOf = name => { const n = String(name || '').trim(); return /^le\s/i.test(n) ? `du ${n.slice(3)}` : /^les\s/i.test(n) ? `des ${n.slice(4)}` : /^[aeiouyhàâéèêëîïôöûüœ]/i.test(n) ? `d'${n}` : `de ${n}`; };
+  // « Bonjour à l'équipe <de / du / de la / des / d'> … » selon le nom : article du nom, nom de lieu courant, voyelle.
+  const teamOf = name => {
+    const n = String(name || '').trim();
+    if (/^le\s/i.test(n)) return `du ${n.slice(3)}`;
+    if (/^les\s/i.test(n)) return `des ${n.slice(4)}`;
+    if (/^la\s/i.test(n)) return `de la ${n.slice(3)}`;
+    if (/^l['’]/i.test(n)) return `de l'${n.slice(2)}`;
+    if (/^(château|domaine|manoir|moulin|prieuré|clos|hôtel|mas|pavillon|logis)(\s|$)/i.test(n)) return `du ${n}`;
+    if (/^(ferme|closerie|maison|bergerie|salle|villa|abbaye|grange|orangerie|chapelle)(\s|$)/i.test(n)) return `de la ${n}`;
+    return /^[aeiouyhàâéèêëîïôöûüœ]/i.test(n) ? `d'${n}` : `de ${n}`;
+  };
   const greetB2B = (body, c) => {
     const text = String(body || '');
     if (c?.first_name) return text.split('[Prénom]').join(c.first_name);
@@ -656,6 +676,42 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   };
   const b2bMessage = c => (c?.b2b_message && c.b2b_message.trim()) || greetB2B(b2bFirst()?.body, c);
   const safeHref = u => (/^https?:\/\//i.test(String(u || '')) ? String(u) : '');
+  // Texte libre : les adresses https:// deviennent des liens (nouvel onglet). Aucun HTML injecté : nœuds texte et <a>.
+  const linkify = text => {
+    const str = String(text || ''), out = []; let last = 0;
+    str.replace(/https?:\/\/[^\s<>"]+/gi, (m, i) => {
+      const url = m.replace(/[.,;:!?)\]]+$/, '');
+      if (i > last) out.push(document.createTextNode(str.slice(last, i)));
+      out.push(el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', textContent: url.replace(/^https?:\/\/(www\.)?/, '') }));
+      last = i + url.length; return m;
+    });
+    if (last < str.length) out.push(document.createTextNode(str.slice(last)));
+    return out;
+  };
+  const contactUrlLabel = u => (/mariages\.net/i.test(u || '') ? 'Fiche mariages.net' : /bridebook/i.test(u || '') ? 'Fiche Bridebook' : 'Formulaire');
+  const platformOf = c => { const u = String(c?.contact_url || ''), t = tagsOf(c); return /mariages\.net/i.test(u) || t.includes('mariages.net') ? 'mariages.net' : /bridebook/i.test(u) || t.includes('Bridebook') ? 'Bridebook' : ''; };
+  // Texte d'un modèle B2B pour un partenaire : salutation, puis plateforme du premier message ; sans partenaire, le texte reste tel quel.
+  const fillPartner = (body, c) => { if (!c) return String(body || ''); const t = greetB2B(body, c), p = platformOf(c); return p ? t.split('[plateforme]').join(p) : t.split(' via [plateforme]').join(''); };
+  const RELANCE_TEXTE = "Bonjour [Prénom], je vous ai écrit la semaine dernière via [plateforme] au sujet d'un partenariat vidéo. Je viens de publier mon dernier film de mariage, je serais ravi de vous le montrer et d'échanger 10 minutes quand vous aurez un moment. Belle journée, Nolan · nolanarc.com";
+  const relanceMessage = c => fillPartner(S.templates.find(x => x.tree === 'partenaire' && /relance instagram/i.test(x.title))?.body || RELANCE_TEXTE, c);
+  // Tags : pastilles, filtre cumulable (le partenaire doit avoir TOUS les tags choisis), liste des tags utilisés.
+  const tagsOf = c => (Array.isArray(c?.tags) ? c.tags : []);
+  const tagPills = c => (tagsOf(c).length ? el('span', { className: 'ck-tags' }, tagsOf(c).map(x => el('span', { className: 'ck-tag', textContent: x }))) : null);
+  const byTags = key => c => (S.tagFilter[key] || []).every(t => tagsOf(c).includes(t));
+  const tagFilterBar = (key, view, contacts) => {
+    const active = S.tagFilter[key] || [], counts = new Map();
+    contacts.filter(byTags(key)).forEach(c => tagsOf(c).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    active.forEach(t => { if (!counts.has(t)) counts.set(t, 0); });
+    if (!counts.size) return null;
+    const rank = t => { const i = TAG_VOCAB.indexOf(t); return i < 0 ? 99 : i; };
+    const chips = [...counts.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'fr')).map(t => {
+      const on = active.includes(t), b = button(`${t} · ${counts.get(t)}`, `ck-chip${on ? ' is-on' : ''}`, () => { S.tagFilter[key] = on ? active.filter(x => x !== t) : [...active, t]; go(view); });
+      b.setAttribute('aria-pressed', String(on)); return b;
+    });
+    const bar = el('div', { className: 'ck-tagfilter' }, [el('span', { className: 'ck-tagfilter__lbl', textContent: 'Tags' }), ...chips, active.length ? button('Effacer les filtres', 'admin-mini', () => { S.tagFilter[key] = []; go(view); }) : null]);
+    bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', 'Filtrer par tag');
+    return bar;
+  };
   const markContacted = async (c, after) => {
     const d = activeDeal(c), next = contactedPatch();
     const saved = d ? await save('crm_deals', next, d.id)
@@ -671,9 +727,10 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     const subject = 'Vidéaste et photographe de mariage · Nolan Arc';
     const copy = msg ? button('Copier le message', 'ck-reach__btn', async () => { try { await navigator.clipboard.writeText(msg); say(/\[[^\]]+\]/.test(msg) ? 'Message copié. Il reste un crochet à compléter.' : 'Message copié.', /\[[^\]]+\]/.test(msg) ? 'warn' : 'ok'); } catch { say('Copie impossible : ouvre Messages → B2B.', 'warn'); } reveal(); }) : null;
     const row = el('div', { className: 'ck-reach' }, [
-      c.email ? link('E-mail', `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`) : null,
       link('Instagram', safeHref(c.instagram), true),
-      link('Formulaire', safeHref(c.contact_url), true),
+      link('Site', safeHref(c.website), true),
+      link(contactUrlLabel(c.contact_url), safeHref(c.contact_url), true),
+      c.email ? link('E-mail', `mailto:${encodeURIComponent(c.email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(msg)}`) : null,
       c.phone ? link('Appeler', `tel:${String(c.phone).replace(/[^\d+]/g, '')}`) : null,
       copy, done
     ].filter(Boolean));
@@ -691,7 +748,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       tbody.replaceChildren(...list.map(c => {
         const deals = S.deals.filter(d => d.contact_id === c.id);
         const cells = [
-          el('th', { scope: 'row' }, [button(fullName(c) || c.company || 'Sans nom', 'ck-link ck-strong', () => open('contact', c.id)), c.company && c.company !== fullName(c) ? el('small', { textContent: c.company }) : null]),
+          el('th', { scope: 'row' }, [button(fullName(c) || c.company || 'Sans nom', 'ck-link ck-strong', () => open('contact', c.id)), c.company && c.company !== fullName(c) ? el('small', { textContent: c.company }) : null, b2b ? tagPills(c) : null]),
           el('td', {}, [pill(isPro(c) ? 'Pro' : 'Particulier', isPro(c) ? 'pro' : '')]),
           el('td', {}, b2b ? [reachRow(c)] : [c.email ? el('a', { href: `mailto:${c.email}`, textContent: c.email }) : null, c.phone ? el('small', {}, [el('a', { href: `tel:${c.phone.replace(/\s/g, '')}`, textContent: c.phone })]) : null]),
           el('td', { textContent: String(deals.length) })
@@ -712,6 +769,97 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     search.addEventListener('input', render); render();
     const heads = ['Contact', 'Type', b2b ? 'Contacter' : 'Coordonnées', 'Projets', ...(b2b ? ['Prochaine relance', 'Étape'] : ['Prochain message', 'Encaissé'])];
     return el('div', {}, [search, el('div', { className: 'ck-table-wrap' }, [el('table', { className: 'ck-table' }, [el('thead', {}, [el('tr', {}, heads.map(h => el('th', { scope: 'col', textContent: h })))]), tbody])])]);
+  };
+  // Relances du jour : partenaires (hors Perdu) dont la prochaine action est due. Les boutons ouvrent Instagram, le site ou la fiche
+  // de la plateforme dans un nouvel onglet ; « Copier la relance » prépare le texte, « Relance faite » programme la suite.
+  const relancesDue = () => { const t = today(); return S.deals.filter(d => dealRel(d) === 'partenaire' && d.stage !== 'perdu' && d.next_action_date && d.next_action_date <= t).map(d => ({ d, c: contactOf(d.contact_id) })).filter(x => x.c).sort((a, b) => a.d.next_action_date.localeCompare(b.d.next_action_date) || displayName(a.c).localeCompare(displayName(b.c), 'fr')); };
+  const patchContact = async (c, patch) => {
+    const { error } = await client.from('crm_contacts').update(patch).eq('id', c.id);
+    if (error) { say(`Enregistrement impossible : ${error.message}`, 'error'); return false; }
+    Object.assign(c, patch); return true;
+  };
+  const googleHref = c => `https://www.google.com/search?q=${encodeURIComponent(`${c.company || fullName(c)} mariage Instagram`)}`;
+  const relanceCard = ({ d, c }) => {
+    const t = today(), final = /^sans réponse/i.test(d.next_action || '');
+    const build = () => {
+      const late = d.next_action_date < t;
+      const row = el('div', { className: 'ck-reach ck-reach--line' });
+      const paste = (field, label) => {
+        const open_ = button(`+ ${label}`, 'ck-reach__btn ck-reach__btn--ghost', () => {
+          const input = el('input', { type: 'text', className: 'admin-input ck-paste', placeholder: field === 'instagram' ? '@compte ou lien Instagram' : 'https://…', autocomplete: 'off' });
+          input.setAttribute('aria-label', `${label} de ${displayName(c)}`);
+          const ok = button('Enregistrer', 'ck-reach__btn', async () => {
+            const value = field === 'instagram' ? instaOf(input.value) : urlOf(input.value);
+            if (!value) return say('Colle un lien ou un @compte.', 'warn');
+            const patch = { [field]: value };
+            if (field === 'instagram' && S.hasTags && !tagsOf(c).includes('Instagram connu')) patch.tags = [...tagsOf(c), 'Instagram connu'];
+            ok.disabled = true;
+            if (await patchContact(c, patch)) { const fresh = build(); node.replaceWith(fresh); node = fresh; say(`${label} enregistré.`, 'ok'); } else ok.disabled = false;
+          });
+          input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok.click(); } });
+          open_.replaceWith(el('span', { className: 'ck-pastebox' }, [input, ok]));
+          input.focus();
+        });
+        return open_;
+      };
+      const web = (label, href) => { const h = safeHref(href); return h ? el('a', { className: 'ck-reach__btn', href: h, target: '_blank', rel: 'noopener noreferrer', textContent: label }) : null; };
+      row.append(...[
+        c.instagram ? web('Instagram', c.instagram) : paste('instagram', 'Instagram'),
+        c.website ? web('Site', c.website) : paste('website', 'Site'),
+        web(contactUrlLabel(c.contact_url), c.contact_url),
+        !c.instagram ? el('a', { className: 'ck-reach__btn ck-reach__btn--ghost', href: googleHref(c), target: '_blank', rel: 'noopener noreferrer', textContent: 'Chercher sur Google' }) : null,
+        final ? null : button('Copier la relance', 'ck-reach__btn ck-reach__btn--accent', async () => { try { await navigator.clipboard.writeText(relanceMessage(c)); say(/\[[^\]]+\]/.test(relanceMessage(c)) ? 'Relance copiée. Il reste un crochet à compléter.' : 'Relance copiée.', /\[[^\]]+\]/.test(relanceMessage(c)) ? 'warn' : 'ok'); } catch { say('Copie impossible : ouvre Messages → B2B.', 'warn'); } }),
+        final
+          ? button('Passer en Perdu', 'ck-reach__btn', async () => { if (await save('crm_deals', { stage: 'perdu', next_action: 'Sans réponse après la relance', next_action_date: null }, d.id)) { go('relances'); say(`${c.company || fullName(c)} : perdu.`, 'ok'); } })
+          : button('Relance faite', 'ck-reach__btn', async () => {
+            const wait = [addDays(String(d.created_at).slice(0, 10), 14), addDays(t, 3)].sort().pop();
+            if (await save('crm_deals', { next_action: 'Sans réponse à la relance : passer en Perdu', next_action_date: wait }, d.id)) { go('relances'); say(`${c.company || fullName(c)} : relancé, point le ${shortDate(wait)}.`, 'ok'); }
+          })
+      ].filter(Boolean));
+      // Partenaire pas encore contacté : premier message (pas une relance), puis « Marquer comme contacté ».
+      const line = d.stage === 'nouveau' ? reachRow(c, () => go('relances')) : row;
+      return el('article', { className: `admin-card ck-relance${late ? ' is-late' : ''}` }, [
+        el('div', { className: 'ck-relance__head' }, [button(fullName(c) || c.company || 'Sans nom', 'ck-link ck-strong', () => open('contact', c.id)), c.company && c.company !== fullName(c) ? el('small', { textContent: c.company }) : null, tagPills(c)]),
+        el('p', { className: 'ck-relance__next' }, [el('span', { textContent: d.next_action || 'Action prévue' }), el('time', { textContent: `${late ? 'Depuis le ' : ''}${shortDate(d.next_action_date)}` })]),
+        line
+      ]);
+    };
+    let node = build(); return node;
+  };
+  V.relances = guard(() => {
+    const t = today(), due = relancesDue(), shown = due.filter(x => byTags('relances')(x.c));
+    const soon = {}; S.deals.filter(d => dealRel(d) === 'partenaire' && d.stage !== 'perdu' && d.next_action_date > t && d.next_action_date <= addDays(t, 14)).forEach(d => { soon[d.next_action_date] = (soon[d.next_action_date] || 0) + 1; });
+    const days = Object.keys(soon).sort();
+    return el('div', {}, [
+      bar2('Relances du jour', due.length ? `${shown.length === due.length ? due.length : `${shown.length} sur ${due.length}`} partenaire${due.length > 1 ? 's' : ''} à relancer. Mariages.net ne permet pas de relancer : passe par Instagram ou le site.` : 'Rien à relancer aujourd’hui.', button('← B2B', 'admin-mini', () => open('b2b', null))),
+      v2Notice(),
+      S.hasTags ? tagFilterBar('relances', 'relances', due.map(x => x.c)) : null,
+      shown.length ? el('div', { className: 'ck-relances' }, shown.map(x => relanceCard(x))) : card('Aucune relance due', [el('p', { className: 'admin-ok', textContent: due.length ? 'Aucun partenaire ne correspond aux tags choisis.' : 'Tout est à jour.' })], 'admin-card--wide'),
+      days.length ? card('À venir', [el('ul', { className: 'ck-list' }, days.map(day => el('li', {}, [el('span', { textContent: new Date(`${day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) }), pill(`${soon[day]} partenaire${soon[day] > 1 ? 's' : ''}`)])))], 'admin-card--wide') : null
+    ]);
+  });
+  // Tags d'un partenaire : ajout et retrait enregistrés tout de suite (sans toucher au reste de la fiche en cours de saisie).
+  const tagsCard = c => {
+    const list = el('div', { className: 'ck-tags ck-tags--edit' }), hints = el('div', { className: 'ck-tags' });
+    const input = el('input', { type: 'text', className: 'admin-input', placeholder: 'Ajouter un tag', autocomplete: 'off', maxLength: 40 });
+    input.setAttribute('aria-label', 'Nouveau tag');
+    const apply = async next => { if (await patchContact(c, { tags: next })) { draw(); return true; } return false; };
+    const add = async name => {
+      const tag = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!tag) return;
+      if (tagsOf(c).some(x => norm(x) === norm(tag))) { input.value = ''; return say('Ce tag est déjà sur la fiche.', 'warn'); }
+      if (tagsOf(c).length >= 20) return say('20 tags au maximum.', 'warn');
+      if (await apply([...tagsOf(c), TAG_VOCAB.find(x => norm(x) === norm(tag)) || tag])) input.value = '';
+    };
+    const draw = () => {
+      list.replaceChildren(...(tagsOf(c).length ? tagsOf(c).map(t => button(`${t} ×`, 'ck-tag ck-tag--remove', () => apply(tagsOf(c).filter(x => x !== t)), `Retirer le tag ${t}`)) : [el('span', { className: 'ck-hint', textContent: 'Aucun tag.' })]));
+      const used = [...new Set(S.contacts.flatMap(tagsOf))];
+      const open_ = [...TAG_VOCAB, ...used.filter(t => !TAG_VOCAB.includes(t))].filter(t => !tagsOf(c).includes(t));
+      hints.replaceChildren(...open_.map(t => button(`+ ${t}`, 'ck-tag ck-tag--add', () => add(t))));
+    };
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(input.value); } });
+    draw();
+    return card('Tags', [list, el('div', { className: 'admin-row ck-tagadd' }, [input, button('Ajouter', 'admin-mini', () => add(input.value))]), hints]);
   };
   V.clients = relationView('client');
   V.b2b = relationView('partenaire');
@@ -735,7 +883,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
   V.contact = guard(() => {
     const c = typeof S.focus === 'string' ? contactOf(S.focus) : null;
     const presetRel = !c && S.focus?.rel === 'partenaire' ? 'partenaire' : 'client';
-    const values = c ? { ...c, ...(c.first_name || c.last_name ? {} : splitName(c.name)), client_type: c.client_type || (c.company ? 'professionnel' : 'particulier'), relation: relOf(c) } : { client_type: presetRel === 'partenaire' ? 'professionnel' : 'particulier', relation: presetRel };
+    // Un partenaire dont le nom est celui de l'entreprise n'a pas de prénom : on ne le déduit pas du premier mot (« Bonjour Domaine, »).
+    const values = c ? { ...c, ...(c.first_name || c.last_name || relOf(c) === 'partenaire' ? {} : splitName(c.name)), client_type: c.client_type || (c.company ? 'professionnel' : 'particulier'), relation: relOf(c) } : { client_type: presetRel === 'partenaire' ? 'professionnel' : 'particulier', relation: presetRel };
     const listView = REL_VIEW[c ? relOf(c) : presetRel], listLabel = (c ? relOf(c) : presetRel) === 'partenaire' ? 'B2B' : 'Clients';
     const f = form(contactFields(c ? relOf(c) : presetRel), values);
     f.node.addEventListener('input', () => setDirty(true));
@@ -743,6 +892,11 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       const row = contactRow(f.read());
       if (!row.name) return say('Indique au moins un prénom, un nom ou une entreprise.', 'warn');
       if (row.siret && !/^[\d ]{9,20}$/.test(row.siret)) return say('Le SIRET doit contenir 14 chiffres.', 'warn');
+      // Le tag « Instagram connu » suit le champ Instagram (vocabulaire des partenaires).
+      if (c && S.hasTags && relOf(c) === 'partenaire' && 'instagram' in row) {
+        const has = tagsOf(c).includes('Instagram connu');
+        if (row.instagram && !has) row.tags = [...tagsOf(c), 'Instagram connu']; else if (!row.instagram && has) row.tags = tagsOf(c).filter(x => x !== 'Instagram connu');
+      }
       submit.disabled = true; const saved = await save('crm_contacts', row, c?.id); submit.disabled = false;
       if (saved) { setDirty(false); open('contact', saved.id); say('Fiche enregistrée.', 'ok'); }
     });
@@ -763,8 +917,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       nx?.msg && relOf(c) !== 'partenaire' ? button(`Envoyer : ${nx.row.step.label}`, `ck-quick__btn${nx.row.state === 'now' ? ' ck-quick__btn--accent' : ''}`, () => open('message', { msg: nx.msg.id, contact: c.id, deal: nx.deal?.id })) : null
     ]);
     const coords = el('dl', { className: 'ck-coords' }, [
-      ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Instagram', c.instagram], ['Site web', c.website], ['Formulaire', c.contact_url], ['Adresse', c.address], ['Source', c.source]
-    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [k === 'Email' ? el('a', { href: `mailto:${v}`, textContent: v }) : k === 'Téléphone' ? el('a', { href: `tel:${String(v).replace(/\s/g, '')}`, textContent: v }) : ['Instagram', 'Site web', 'Formulaire'].includes(k) && safeHref(v) ? el('a', { href: safeHref(v), target: '_blank', rel: 'noopener noreferrer', textContent: v.replace(/^https?:\/\/(www\.)?/, '') }) : el('span', { textContent: v })])]));
+      ['Relation', relOf(c) === 'partenaire' ? 'B2B' : 'Client'], ['Type', isPro(c) ? 'Professionnel' : 'Particulier'], ['Entreprise', c.company], ['SIRET', c.siret], ['Email', c.email], ['Téléphone', c.phone], ['Instagram', c.instagram], ['Site web', c.website], [contactUrlLabel(c.contact_url), c.contact_url], ['Adresse', c.address], ['Source', c.source]
+    ].filter(([, v]) => v).flatMap(([k, v]) => [el('dt', { textContent: k }), el('dd', {}, [k === 'Email' ? el('a', { href: `mailto:${v}`, textContent: v }) : k === 'Téléphone' ? el('a', { href: `tel:${String(v).replace(/\s/g, '')}`, textContent: v }) : ['Instagram', 'Site web', contactUrlLabel(c.contact_url)].includes(k) && safeHref(v) ? el('a', { href: safeHref(v), target: '_blank', rel: 'noopener noreferrer', textContent: v.replace(/^https?:\/\/(www\.)?/, '') }) : el('span', { textContent: v })])]));
     const steps = el('ol', { className: 'ck-mini-journey' }, j.rows.map(r => {
       const b = button('', `ck-mini-journey__step is-${r.state}`, () => { const m = pickMessage(r, deal); if (m) open('message', { msg: m.id, contact: c.id, deal: deal?.id }); }, `${r.step.label} : ${stateLabel[r.state]}${r.sent ? ` le ${shortDate(r.sent.sent_at)}` : ''}`);
       b.append(el('span', { className: 'ck-dot' }), el('span', { textContent: r.step.label }), el('small', { textContent: r.sent ? shortDate(r.sent.sent_at) : stateLabel[r.state] }));
@@ -782,7 +936,8 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
           steps,
           actions(button('Ouvrir la carte des messages', 'admin-mini', () => open('messages', { contact: c.id, deal: deal?.id })), deal ? el('span', { className: 'ck-hint', textContent: `Parcours ${j.branch === 'mission' ? 'mission continue' : 'prestation datée'}` }) : null)
         ], 'admin-card--wide'),
-        card('Coordonnées', [coords.childNodes.length ? coords : el('p', { className: 'ck-hint', textContent: 'Aucune coordonnée pour l’instant.' }), c.notes ? el('p', { className: 'ck-hint', textContent: c.notes }) : null]),
+        card('Coordonnées', [coords.childNodes.length ? coords : el('p', { className: 'ck-hint', textContent: 'Aucune coordonnée pour l’instant.' }), c.notes ? el('p', { className: 'ck-hint ck-notes' }, linkify(c.notes)) : null]),
+        relOf(c) === 'partenaire' && S.hasTags ? tagsCard(c) : null,
         card('Projets', [deals.length ? el('ul', { className: 'ck-list' }, deals.map(d => el('li', {}, [button(d.title, 'ck-link', () => open('deal', d.id)), pill(stageLabel(d)), d.event_date ? el('time', { textContent: shortDate(d.event_date) }) : null]))) : el('p', { className: 'ck-hint', textContent: 'Aucun projet.' }), button('+ Demande', 'admin-mini', () => open('deal', { contact: c.id }))]),
         card('Documents', [docs.length ? el('ul', { className: 'ck-list' }, docs.map(d => el('li', {}, [pill(kindLabel(d.kind, true), `kind-${d.kind}`), button(`${d.number}${['devis', 'facture'].includes(d.kind) ? ` : ${money(d.total)}` : ''}`, 'ck-link', () => open('doc', d.id)), pill(DOC_STATUS[d.status], d.status), el('time', { textContent: shortDate(d.issue_date) })]))) : el('p', { className: 'ck-hint', textContent: 'Aucun document.' })]),
         card('Messages envoyés', [sent.length ? el('ol', { className: 'ck-list ck-sent' }, sent.map(m => el('li', {}, [el('time', { textContent: shortDate(m.sent_at) }), el('span', { textContent: msgById(m.message_id)?.label || m.message_id }), pill(CHANNELS[m.channel] || m.channel), m.deal_id && dealOf(m.deal_id) ? el('small', { textContent: dealOf(m.deal_id).title }) : null, m.note ? el('small', { textContent: m.note }) : null]))) : el('p', { className: 'ck-hint', textContent: S.v2 ? 'Aucun message marqué comme envoyé.' : 'Le suivi des messages s’active avec admin_v2_schema.sql.' })]),
@@ -1317,7 +1472,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     return cats.map(cat => el('section', { className: 'tp-cat' }, [
       el('h2', { className: 'ck-section-title', textContent: cat || 'Sans catégorie' }),
       el('div', { className: 'tp-list' }, list.filter(t => (t.category || '') === cat).map(t => {
-        const text = tree === 'partenaire' && contact && t.id === b2bFirst()?.id ? b2bMessage(contact) : tree === 'partenaire' ? greetB2B(t.body, contact) : fillName(t.body, contact);
+        const text = tree === 'partenaire' && contact && t.id === b2bFirst()?.id ? b2bMessage(contact) : tree === 'partenaire' ? fillPartner(t.body, contact) : fillName(t.body, contact);
         const copy = button('Copier', 'admin-button', async () => { try { await navigator.clipboard.writeText(text); say(`« ${t.title} » copié.`, 'ok'); } catch { say('Copie impossible : sélectionne le texte.', 'warn'); } });
         copy.disabled = !text;
         return el('article', { className: 'tp-item' }, [
@@ -1653,6 +1808,7 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
       { id: 'pilotage', label: 'Pilotage', group: 'Activité' },
       { id: 'clients', label: 'Clients', group: 'Activité' },
       { id: 'b2b', label: 'B2B', group: 'Activité' },
+      { id: 'relances', label: 'Relances du jour', group: 'Activité' },
       { id: 'documents', label: 'Documents', group: 'Activité' },
       { id: 'messages', label: 'Messages', group: 'Activité' },
       { id: 'agenda', label: 'Agenda', group: 'Activité' },
@@ -1665,6 +1821,6 @@ window.NolanCockpit = ({ client, root, el, button, link, say, heading, card, go,
     views: V,
     load,
     search,
-    badge: id => (S.missing ? 0 : id === 'pilotage' ? todoAll().length : id === 'messages' ? dueMessages().length : 0)
+    badge: id => (S.missing ? 0 : id === 'pilotage' ? todoAll().length : id === 'messages' ? dueMessages().length : id === 'relances' ? relancesDue().length : 0)
   };
 };
