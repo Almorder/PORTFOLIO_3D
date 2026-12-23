@@ -1847,6 +1847,9 @@ if(srv){
     const id=decodeURIComponent(location.hash.slice(1))||legacy, el=id&&document.getElementById(id), panel=el?.closest?.('[data-srv-panel]');
     if(!panel) return;
     select(panels.indexOf(panel),{url:false});
+    // Ancre d'une offre précise (#demande-en-mariage…) : la barre collante annonce cette offre, son prix et son devis.
+    const offer=el.matches('.srv-offers>li')&&{name:$('.srv-offers__name',el),price:$('.srv-offers__price',el),go:$('.srv-go',el)};
+    if(offer&&barName&&barPrice&&barGo){ barName.textContent=offer.name.textContent; barPrice.textContent=offer.price.textContent; barGo.href=offer.go.href; }
     if(scroll) requestAnimationFrame(()=>(el===panel?srv:el).scrollIntoView({block:'start',behavior:'instant'}));
   };
   fromLocation(true); addEventListener('hashchange',()=>fromLocation(true));
