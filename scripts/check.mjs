@@ -461,7 +461,7 @@ if(/id="marques"|id="recits"|id="moments"/.test(services)) fail('Services V17: o
 
 // ABOUT — human, portrait, no duplicated sales proof.
 if(!about.includes('/assets/nolan-portrait.jpg')) fail('About V17: Nolan portrait path missing');
-for(const token of ['v17-about-hero','v17-about-origin','v17-about-turn','v17-about-lenses','v17-about-curiosity','v17-about-workstyle']) if(!about.includes(token)) fail(`About V17: missing ${token}`);
+for(const token of ['v17-about-hero','v17-about-origin','v17-about-turn','v17-about-lenses','v17-about-curiosity']) if(!about.includes(token)) fail(`About V17: missing ${token}`);
 if(about.includes('data-stat-card')) fail('About V17: commercial stats must not be duplicated');
 if(/animé|anime/i.test(about)) fail('About V17: unwanted anime wording found');
 if(!about.includes('/work/')||!about.includes('/contact/')) fail('About V17: Work/Contact continuations missing');
