@@ -16,7 +16,7 @@ const startLoops=()=>{
   }),{threshold:.35});
   loops.forEach(v=>seen.observe(v));
 };
-const SITE_VIDEO=/^(?:\/assets\/video\/site\/[a-z0-9-]+|https:\/\/media\.nolanarc\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,120})\.(mp4|mov|webm)$/i;
+const SITE_VIDEO=/^(?:\/assets\/video\/(?:site\/)?[a-z0-9-]+|https:\/\/media\.nolanarc\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,120})\.(mp4|mov|webm)$/i;
 const showcaseState=new WeakMap();
 
 // Logo Preloader: minimal branded entrance on Home only.
@@ -1822,54 +1822,24 @@ $$('[data-hold-confirm]').forEach(button=>{
   }));
 }
 
-// Services (/services/) : un onglet par besoin, un seul panneau visible. Bascule sans rechargement, l'adresse suit
-// (#realisation…), flèches du clavier sur les onglets, barre « Demander un devis » collante sur téléphone.
-// Rien n'est écrit en HTML : seulement des attributs, styles et textContent.
+// Services (/services/) : sur téléphone, la barre « Demander un devis » suit le chapitre à l'écran (nom, prix, offre) et
+// s'efface quand le bouton de ce chapitre est visible. Les ancres sont de vrais identifiants : rien à ouvrir.
 const srv=$('[data-srv]');
 if(srv){
-  const list=$('[data-srv-tabs]',srv), tabs=$$('[data-srv-tab]',srv), panels=tabs.map(t=>document.getElementById(t.getAttribute('aria-controls'))), ink=$('[data-srv-ink]',srv);
-  const bar=$('[data-srv-bar]'), barName=$('[data-srv-bar-name]'), barPrice=$('[data-srv-bar-price]'), barGo=$('[data-srv-bar-go]');
-  let cur=Math.max(0,tabs.findIndex(t=>t.getAttribute('aria-selected')==='true'));
-  const placeInk=()=>{ const t=tabs[cur]; ink.style.setProperty('--x',`${t.offsetLeft}px`); ink.style.setProperty('--w',`${t.offsetWidth}px`); };
-  const select=(i,{focus=false,url=true}={})=>{
-    cur=i;
-    tabs.forEach((t,k)=>{ const on=k===i; t.setAttribute('aria-selected',String(on)); t.tabIndex=on?0:-1; panels[k].hidden=!on; });
-    placeInk();
-    // L'onglet choisi reste visible dans la rangée qui défile (téléphone), sans faire bouger la page.
-    const t=tabs[i], l=list.scrollLeft, r=l+list.clientWidth;
-    if(t.offsetLeft<l||t.offsetLeft+t.offsetWidth>r) list.scrollTo({left:t.offsetLeft-24,behavior:reduced?'auto':'smooth'});
-    if(focus) t.focus();
-    if(url&&location.hash!==`#${panels[i].id}`) history.replaceState(null,'',`#${panels[i].id}`);
-    const p=panels[i]; if(barName) barName.textContent=p.dataset.name; if(barPrice) barPrice.textContent=p.dataset.price; if(barGo) barGo.href=p.dataset.href;
-  };
-  tabs.forEach((t,i)=>{
-    t.addEventListener('click',e=>{ if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey) return; e.preventDefault(); select(i); });
-    t.addEventListener('keydown',e=>{
-      const n=tabs.length, k={ArrowRight:(i+1)%n,ArrowLeft:(i-1+n)%n,Home:0,End:n-1}[e.key];
-      if(k===undefined) return; e.preventDefault(); select(k,{focus:true});
-    });
-  });
-  // Arrivée par une ancre (#mariage, #demande-en-mariage, #offre-contenu…) ou l'ancien paramètre ?expertise= : l'onglet s'ouvre.
-  const fromLocation=scroll=>{
-    const legacy={realisation:'realisation',direction:'direction-artistique',strategie:'strategie-de-marque'}[new URLSearchParams(location.search).get('expertise')];
-    const id=decodeURIComponent(location.hash.slice(1))||legacy, el=id&&document.getElementById(id), panel=el?.closest?.('[data-srv-panel]');
-    if(!panel) return;
-    select(panels.indexOf(panel),{url:false});
-    // Ancre d'une offre précise (#demande-en-mariage…) : la barre collante annonce cette offre, son prix et son devis.
-    const offer=el.matches('.srv-offers>li')&&{name:$('.srv-offers__name',el),price:$('.srv-offers__price',el),go:$('.srv-go',el)};
-    if(offer&&barName&&barPrice&&barGo){ barName.textContent=offer.name.textContent; barPrice.textContent=offer.price.textContent; barGo.href=offer.go.href; }
-    if(scroll) requestAnimationFrame(()=>(el===panel?srv:el).scrollIntoView({block:'start',behavior:'instant'}));
-  };
-  fromLocation(true); addEventListener('hashchange',()=>fromLocation(true));
-  srv.classList.add('is-ready');
-  // Rangée qui défile (téléphone) : le bord droit s'estompe tant qu'il reste des onglets à droite.
-  const edge=()=>list.classList.toggle('is-end',list.scrollLeft+list.clientWidth>=list.scrollWidth-4);
-  list.addEventListener('scroll',edge,{passive:true});
-  addEventListener('resize',()=>{ placeInk(); edge(); }); document.fonts?.ready.then(placeInk); placeInk(); edge();
-  // Barre collante : seulement pendant que les onglets sont à l'écran (masquée en CSS sur ordinateur).
-  if(bar&&'IntersectionObserver' in window){
-    bar.hidden=false;
-    new IntersectionObserver(([e])=>bar.classList.toggle('is-on',e.isIntersecting),{rootMargin:'-30% 0px -20% 0px'}).observe(srv);
+  // Ancien paramètre ?expertise= : la page descend au bon endroit.
+  const legacy={realisation:'realisation',direction:'direction-artistique',strategie:'strategie-de-marque'}[new URLSearchParams(location.search).get('expertise')];
+  if(legacy&&!location.hash) document.getElementById(legacy)?.scrollIntoView({block:'start',behavior:'instant'});
+  const chapters=$$('[data-srv-chapter]',srv), bar=$('[data-srv-bar]'), barName=$('[data-srv-bar-name]'), barPrice=$('[data-srv-bar-price]'), barGo=$('[data-srv-bar-go]');
+  if(bar&&barName&&barPrice&&barGo){
+    bar.hidden=false; let wait=0;
+    const follow=()=>{
+      wait=0; const y=innerHeight*.55, now=chapters.find(c=>{ const r=c.getBoundingClientRect(); return r.top<y&&r.bottom>y; });
+      const go=now&&$('.srv-go',now).getBoundingClientRect();
+      bar.classList.toggle('is-on',Boolean(now)&&!(go.top<innerHeight&&go.bottom>0));
+      if(now&&barName.textContent!==now.dataset.name){ barName.textContent=now.dataset.name; barPrice.textContent=now.dataset.price; barGo.href=now.dataset.href; }
+    };
+    const queue=()=>{ wait||=requestAnimationFrame(follow); };
+    addEventListener('scroll',queue,{passive:true}); addEventListener('resize',queue); follow();
   }
 }
 
