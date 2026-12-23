@@ -484,113 +484,83 @@ export function projectPages(){
   return projects.filter(p=>p.visible&&p.slug!=='le-bol-den-face'&&pageOf.get(p.slug)&&shownMedia(p).length).map(p=>{ const path=pageOf.get(p.slug); return [`${path.slice(1)}index.html`, generatedProjectPage(p,path), path]; });
 }
 
-// Page Services : un besoin = un onglet, un seul panneau visible (texte à gauche, réalisations à droite).
-// Parcours en trois clics : choisir son besoin, « Demander un devis » (Contact avec l'offre déjà choisie), envoyer.
-// Tout le contenu vient de ce qui est déjà publié : offres et prix (content/pricing.mjs), phrases des trois
-// dimensions de l'accueil (expertiseTabs), réalisations du catalogue Work (mêmes données que l'admin), CGV, FAQ.
-// Ancres reçues de l'accueil, de la section mariage et du schéma des offres : #realisation, #mariage,
-// #direction-artistique, #strategie-de-marque (panneaux), #offre-contenu, #demande-en-mariage… (offres) ;
-// src/app.js ouvre l'onglet qui les contient. Sans JavaScript, tous les panneaux s'affichent l'un sous l'autre.
+// Page Services : trois chapitres, du plus cherché au plus rare (mariage, demande, restaurants et marques), chacun avec
+// une preuve, un prix et un bouton ; puis « Je fais aussi », la FAQ et un dernier bouton. Un clic mène à Contact avec
+// l'offre déjà choisie. Offres et prix : content/pricing.mjs ; images : catalogue Work et projets publiés (mêmes données
+// que l'admin) ; avis : content/testimonials.mjs, repris tels quels. Une image ou un avis absent n'est pas remplacé.
+// Ancres reçues de l'accueil, de la section mariage, des redirections et du schéma des offres : #mariage,
+// #demande-en-mariage, #realisation, #offre-contenu, #offre-film, #direction-artistique, #strategie-de-marque.
 const svOffer = key => pricing.find(o=>o.key===key);
-// Vidéo Instagram de la demande en mariage : volontairement absente de cette page.
-const svHidden = new Set([weddingOffers.demande.instagramId]);
-const exp = key => expertiseTabs.find(x=>x.key===key);
-// Délai de livraison maximal annoncé par Nolan pour toutes les prestations livrées (la session de stratégie n'en a pas).
-const svDelay = ['Livraison', '1 mois et demi max'];
-const svNeeds = [
-  { id:'realisation', key:'realisation', name:'Réalisation', title:exp('realisation').headline, line:exp('realisation').value,
-    price:{ from:true, value:svOffer('contenu').price }, facts:[svDelay],
-    includes:[pricingDetails.film.includes[1], pricingDetails.film.scope[0], pricingDetails.contenu.includes[0]],
-    offers:['contenu','film'], work:['video','reseaux-sociaux'], max:2 },
-  { id:'mariage', key:'mariage', name:'Mariage', title:'Un jour qui ne se rejoue pas.', line:svOffer('mariage').text,
-    price:{ from:true, value:svOffer('mariage').price }, facts:[svDelay],
-    includes:[...pricingDetails.mariage.includes, ...pricingDetails.mariage.deliverables],
-    offers:['mariage','demande'], work:['mariage'], max:2 },
-  { id:'direction-artistique', key:'direction', name:'Direction artistique', title:exp('direction').headline, line:exp('direction').value,
-    price:{ from:true, value:svOffer('direction').price }, facts:[svDelay],
-    includes:[pricingDetails.direction.includes[0], ...pricingDetails.direction.scope],
-    offers:['direction'], work:['direction-artistique'], max:1, only:/^fragments d.ailleurs$/i },
-  { id:'strategie-de-marque', key:'strategie', name:'Stratégie de marque', title:exp('strategie').headline, line:exp('strategie').value,
-    price:{ from:false, value:svOffer('strategie').price }, facts:[['Durée','1 h']],
-    includes:[...pricingDetails.strategie.includes, 'Un accompagnement plus large, chiffré sur devis'],
-    offers:['strategie'], work:[], max:0 },
-];
-// Miniature réelle d'une réalisation du catalogue (projet, vidéo courte ou photo), en deux tailles si possible.
-const svThumb = it => {
-  if(it.kind==='project'&&it.image?.image) return { src:it.image.image, srcset:it.image.srcset||'', alt:it.image.alt||it.title };
-  if(it.kind==='social'&&it.thumb) return { src:it.thumb.src, srcset:it.thumb.large?`${it.thumb.src} ${it.thumb.width||540}w, ${it.thumb.large} ${(it.thumb.width||540)*2}w`:'', alt:`${it.title}, vidéo verticale` };
-  if(it.kind==='photo') { const ph=it.ph; return { src:ph.srcSmall||ph.src, srcset:ph.srcSmall?`${ph.srcSmall} ${ph.smallWidth}w, ${ph.src} ${ph.width}w`:'', alt:ph.alt||it.title }; }
-  return null;
-};
-// Réalisations d'un besoin : vrais éléments du catalogue, chacun avec son lien Work (page projet ou catégorie).
-const svProofs = n => {
-  const out=[], seen=new Set();
-  for(const c of n.work) for(const it of catalogItems.filter(x=>x.cats.includes(c))){
-    const id=it.kind==='social'?it.post.id:it.kind==='photo'?it.ph.id:it.project.slug;
-    if(out.length>=n.max||seen.has(id)||(it.kind==='social'&&svHidden.has(it.post.id))||(n.only&&!n.only.test(it.title))) continue;
-    const t=svThumb(it); if(!t) continue;
-    const title=it.kind==='photo'&&it.ph.alt?it.ph.alt:it.title, meta=it.kind==='photo'?['Photo',it.type,it.year]:[it.type,it.client,it.year];
-    const cat=it.kind==='social'&&it.cats.includes('reseaux-sociaux')?'reseaux-sociaux':c;
-    seen.add(id); out.push({ ...t, title, meta:meta.filter(Boolean).join(' · '), href:(it.kind==='project'&&it.href)||catalogHref(cat) });
-  }
-  return out;
-};
+const svPrice = o => `${o.from?'dès ':''}${o.price}`;
+const svGo = (o, cls='') => `<a class="srv-go${cls}" href="${esc(pricingHref(o))}">Demander un devis<span class="sr-only"> : ${esc(o.title)}</span> <span aria-hidden="true">↗</span></a>`;
 const svImg = (t, sizes) => `<img src="${esc(t.src)}"${t.srcset?` srcset="${esc(t.srcset)}" sizes="${sizes}"`:''} alt="${esc(t.alt)}" loading="lazy" decoding="async">`;
-const svPrice = p => `${p.from?'dès ':''}${p.value}`;
-const svOfferId = key => key==='demande' ? 'demande-en-mariage' : `offre-${key}`;
-const svGo = (o, quiet) => `<a class="srv-go${quiet?' srv-go--quiet':''}" href="${esc(pricingHref(o))}">Demander un devis<span class="sr-only"> : ${esc(o.title)}</span> <span aria-hidden="true">↗</span></a>`;
-
-// Panneau d'un besoin. Plusieurs offres : une ligne chacune (nom, prix, devis). Une seule : un bouton.
-const svPanel = (n, i) => {
-  const proofs=svProofs(n), offers=n.offers.map(svOffer), main=offers[0], cats=n.work.filter(c=>catalogCount(c));
-  const still = !proofs.length ? (siteImage(`services.reel.${n.key}`)||siteImage(`home.dims.${n.key}`)) : null;
-  const media = proofs.length
-    ? `<ul class="srv-media${proofs.length>1?' srv-media--two':''}">${proofs.map(p=>`<li><a href="${esc(p.href)}"><span class="srv-media__img">${svImg(p, proofs.length>1?'(max-width: 760px) 45vw, 22vw':'(max-width: 760px) 90vw, 44vw')}</span><span class="srv-media__cap"><strong>${esc(p.title)}</strong>${p.meta?`<small>${esc(p.meta)}</small>`:''}</span></a></li>`).join('')}</ul>
-      ${cats.length?`<a class="srv-more" href="${catalogHref(cats[0])}">Voir les réalisations <span aria-hidden="true">↗</span></a>`:''}`
-    : `<figure class="srv-media srv-media--still"><span class="srv-media__img">${still?`<img src="${esc(still.image.srcSmall)}" srcset="${esc(still.image.srcSmall)} ${still.image.smallWidth}w, ${esc(still.image.src)} ${still.image.width}w" sizes="(max-width: 760px) 90vw, 44vw" alt="" loading="lazy" decoding="async">`:'<i class="srv-media__da" aria-hidden="true"></i>'}</span></figure>`;
-  const action = offers.length>1
-    ? `<ul class="srv-offers">${offers.map((o,k)=>`<li id="${svOfferId(o.key)}"><span class="srv-offers__name">${esc(o.title)}</span><span class="srv-offers__price">${o.from?'dès ':''}${esc(o.price)}</span>${svGo(o,k>0)}</li>`).join('')}</ul>`
-    : `<div class="srv-single" id="${svOfferId(main.key)}">${svGo(main)}</div>`;
-  return `<section class="srv-panel" id="${n.id}" role="tabpanel" aria-labelledby="srv-tab-${n.id}" tabindex="0" data-srv-panel data-price="${esc(svPrice(n.price))}" data-href="${esc(pricingHref(main))}" data-name="${esc(n.name)}"${i?' hidden':''}>
-        <div class="srv-panel__text">
-          <h2>${esc(n.title)}</h2>
-          <p class="srv-panel__line">${esc(n.line)}</p>
-          <dl class="srv-facts"><div><dt>${n.price.from?'À partir de':'Tarif'}</dt><dd>${esc(n.price.value)}</dd></div>${n.facts.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          <h3 class="srv-inc-title">Inclus</h3>
-          <ul class="srv-inc">${n.includes.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
-          ${action}
-          <p class="srv-reply">${esc(site.responseTime)}</p>
-        </div>
-        <div class="srv-panel__media">${media}</div>
-      </section>`;
+// Miniature d'une vidéo verticale publiée (image seule : aucune vidéo Instagram n'est chargée ici).
+const svReel = p => { const t=p&&socialThumb(p); return t ? { src:t.src, srcset:t.large?`${t.src} ${t.width||540}w, ${t.large} ${(t.width||540)*2}w`:'', alt:`${p.title}, vidéo verticale` } : null; };
+const svPost = key => instagramPosts.find(p=>p.key===key||p.id===key);
+// Photo d'une demande en mariage dans un projet publié, choisie par sa description.
+const svProposal = () => { const m=projects.filter(p=>p.visible).flatMap(shownMedia).find(x=>x.img&&/^proposal/i.test(x.alt||'')); return m ? { src:m.img.srcSmall, srcset:`${m.img.srcSmall} ${m.img.smallWidth}w, ${m.img.src} ${m.img.width}w`, alt:m.alt } : null; };
+// Trois vidéos de marque choisies avec Nolan (Polestar 3, Shooting Bijoux, Mint Jersey), complétées par le catalogue.
+const svReels = () => {
+  const chosen=['DXb1EngoSjI','video-7876fb3e','video-d3b2da7f'].map(svPost), rest=catalogItems.filter(it=>it.kind==='social'&&it.cats.includes('reseaux-sociaux')&&!it.cats.includes('mariage')).map(it=>it.post);
+  return [...new Set([...chosen,...rest])].map(svReel).filter(Boolean).slice(0,3);
 };
+const svQuote = name => { const t=testimonials.find(x=>x.name===name); return t ? `<figure class="srv-quote"><blockquote>« ${esc(t.quote)} »</blockquote><figcaption>${esc([t.name,t.role].filter(Boolean).join(' · '))}</figcaption></figure>` : ''; };
+// Livraison : délai maximal annoncé par Nolan pour les prestations livrées.
+const svFacts = list => `<ul class="srv-facts">${list.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><dl class="srv-delay"><dt>Livraison</dt><dd>1 mois et demi max</dd></dl>`;
+const svAction = (o, more='') => `<div class="srv-act">${svGo(o)}${more}</div><p class="srv-reply">${esc(site.responseTime)}</p>`;
+const svBig = o => `<p class="srv-price">${o.from?'<small>dès</small> ':''}${esc(o.price)}</p>`;
+const svChapter = (o, name) => `data-srv-chapter data-name="${esc(name)}" data-price="${esc(svPrice(o))}" data-href="${esc(pricingHref(o))}"`;
+const svMore = (href, label) => `<a class="srv-more" href="${esc(href)}">${esc(label)} <span aria-hidden="true">↗</span></a>`;
 
 export function servicesPage(){
-  const faqs = site.faqs.services, first = svNeeds[0], firstOffer = svOffer(first.offers[0]);
+  const faqs=site.faqs.services, wed=svOffer('mariage'), ask=svOffer('demande'), content=svOffer('contenu');
+  const teaser=films.find(f=>/mariage/.test(f.slug)), duo=[svReel(svPost(weddingOffers.demande.instagramId)),svProposal()].filter(Boolean), reels=svReels();
+  const index=[['mariage','Mariage',wed],['demande-en-mariage','Demande en mariage',ask],['realisation','Restaurants et marques',content]];
+  const also=[['offre-film','Film de marque, court métrage',svOffer('film')],['direction-artistique','Direction artistique',svOffer('direction')],['strategie-de-marque','Stratégie de marque',svOffer('strategie')]];
   return head({title:'Vidéaste mariage et film de marque : tarifs | Nolan Arc',description:'Nolan Ribeiro, vidéaste : film de mariage dès 1 500 €, demande dès 250 €, contenu et direction artistique dès 200 €, stratégie de marque à 89 € / h.',path:'/services/',extraSchema:faqSchema(faqs,'/services/'),bodyClass:'page-services page-fabrica page-v16 page-srv'}) + header('/services/') + `<main id="main-content" class="srv-page">
     <header class="srv-head">
       <h1>Services<span class="title-dot">.</span></h1>
-      <p>Quatre façons de travailler ensemble, chacune avec son prix de départ.</p>
+      <ul class="srv-index">${index.map(([id,name,o])=>`<li><a href="#${id}"><strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
     </header>
 
-    <div class="srv" id="besoins" data-srv>
-      <div class="srv-tabs" role="tablist" aria-label="Choisir votre besoin" data-srv-tabs>
-        ${svNeeds.map((n,i)=>`<a class="srv-tab" role="tab" id="srv-tab-${n.id}" href="#${n.id}" aria-controls="${n.id}" aria-selected="${i?'false':'true'}"${i?' tabindex="-1"':''} data-srv-tab>${esc(n.name)}</a>`).join('')}
-        <span class="srv-tabs__ink" aria-hidden="true" data-srv-ink></span>
+    <div data-srv>
+      <section class="srv-ch srv-ch--wedding" id="mariage" ${svChapter(wed,wed.title)}>
+        <div class="srv-film"><img src="/assets/video/services-mariage.webp" width="1920" height="1080" alt="Extrait du teaser de mariage de Nawel et Yanis" fetchpriority="high"><video data-cat-loop data-src="/assets/video/services-mariage.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
+        <div class="srv-ch__grid">
+          <div><p class="srv-kind">Mariage</p><h2>Un jour qui ne se rejoue pas.</h2><p class="srv-line">${esc(wed.text)}</p></div>
+          <div class="srv-ch__offer">${svBig(wed)}${svFacts([pricingDetails.mariage.includes[0],...pricingDetails.mariage.deliverables])}${svAction(wed, teaser?svMore(`/films/${teaser.slug}/`,'Voir le teaser en entier'):catalogCount('mariage')?svMore(catalogHref('mariage'),'Voir les réalisations'):'')}</div>
+          ${svQuote('Nawel & Yanis')}
+        </div>
+      </section>
+
+      <div class="srv-paper">
+        <section class="srv-ch${duo.length?'':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
+          ${duo.length?`<div class="srv-duo${duo.length>1?'':' srv-duo--one'}">${duo.map(t=>svImg(t,'(max-width: 900px) 48vw, 26vw')).join('')}</div>`:''}
+          <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p>${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}${svQuote('Pantelis & Maria')}</div>
+        </section>
+        <section class="srv-ch${reels.length?'':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
+          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'(max-width: 900px) 31vw, 17vw')).join('')}</div>`:''}
+          <div id="offre-contenu"><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p>${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
+        </section>
+        <section class="srv-also" aria-labelledby="srv-also-title">
+          <h2 id="srv-also-title">Je fais aussi</h2>
+          <div><ul class="srv-offers">${also.map(([id,name,o])=>`<li id="${id}"><strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span>${svGo(o,' srv-go--quiet')}</li>`).join('')}</ul>
+          <p class="srv-reply">${esc(site.responseTime)}</p>
+          <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p></div>
+        </section>
       </div>
-      ${svNeeds.map(svPanel).join('\n      ')}
-      <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p>
     </div>
 
     <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title">
       <h2 id="srv-faq-title">Questions<span class="title-dot">.</span></h2>
       ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><p>${esc(f.answer)}</p></details>`).join('\n      ')}
-      <p class="srv-other">Un autre besoin&nbsp;? <a href="/contact/">Écrivez-moi</a></p>
     </section>
 
+    <section class="srv-end"><h2>Une date, une idée&nbsp;? Écrivez-moi.</h2><a class="srv-go" href="/contact/">Demander un devis <span aria-hidden="true">↗</span></a></section>
+
     <div class="srv-bar" data-srv-bar hidden>
-      <p><small data-srv-bar-name>${esc(first.name)}</small><span data-srv-bar-price>${esc(svPrice(first.price))}</span></p>
-      <a class="srv-go" href="${esc(pricingHref(firstOffer))}" data-srv-bar-go>Demander un devis <span aria-hidden="true">↗</span></a>
+      <p><small data-srv-bar-name>${esc(wed.title)}</small><span data-srv-bar-price>${esc(svPrice(wed))}</span></p>
+      <a class="srv-go" href="${esc(pricingHref(wed))}" data-srv-bar-go>Demander un devis <span aria-hidden="true">↗</span></a>
     </div>
   </main>` + footer();
 }
@@ -676,11 +646,12 @@ export function contactPage(){
         <fieldset class="cx-step contact-intent-card"><legend>Ça concerne quoi ?</legend>
           <div class="form-intent cx-intents">${contactIntents.map(i=>`<button type="button" data-form-intent="${i.key}" aria-pressed="false"><strong>${esc(i.label)}</strong><small>${esc(i.hint)}</small></button>`).join('')}</div>
           <input type="hidden" name="type_de_projet" data-intent-input value="Autre"><input type="hidden" name="offre" data-offer-input value="">
-          <p class="cx-offer" data-offer-chip hidden></p>
+          <div class="cx-picked"><p class="cx-offer" data-offer-chip hidden></p><button type="button" class="cx-change" data-offer-change hidden>Changer</button></div>
         </fieldset>
         <fieldset class="cx-step cx-step--message"><legend class="cx-visually-hidden">Votre projet</legend>
           <label class="contact-message contact-message--composer"><span class="cx-visually-hidden">Votre message</span><textarea required name="message" rows="5" aria-describedby="cx-message-hint" placeholder="L’idée, la date si elle existe, le lieu et ce que vous attendez de moi."></textarea></label>
           <p class="cx-hint" id="cx-message-hint" data-message-hint>Quelques lignes suffisent. On précise le reste ensemble.</p>
+          <div class="contact-fields cx-when"><label><span>Date</span><input name="date" autocomplete="off" placeholder="Si elle existe"></label><label><span>Lieu</span><input name="lieu" autocomplete="off" placeholder="Ville ou salle"></label></div>
         </fieldset>
         <fieldset class="cx-step"><legend class="cx-visually-hidden">Pour vous répondre</legend>
           <div class="contact-fields contact-fields--identity"><label><span>Nom</span><input required name="nom" autocomplete="name" placeholder="Votre nom"></label><label><span>Email</span><input required type="email" name="email" autocomplete="email" placeholder="vous@exemple.com"></label></div>
@@ -762,7 +733,7 @@ export function privacyPage(){
     ],
     sections:[
       {id:'responsable',title:'Responsable du traitement',html:`<p>${legalCompany()}. Contact pour toute demande relative aux données personnelles : <a href="mailto:${legal.privacyContact}">${esc(legal.privacyContact)}</a>.</p>`},
-      {id:'formulaire',title:'Formulaire de contact',html:`<p>Lorsque vous utilisez le formulaire, sont traitées les informations que vous renseignez : nom, adresse email, entreprise éventuelle, catégorie et description du projet, offre choisie le cas échéant, budget éventuel, ainsi que les informations librement ajoutées dans le message. La finalité est de répondre à votre demande, d’évaluer la possibilité d’une collaboration et, le cas échéant, de prendre des mesures précontractuelles à votre demande.</p><p>Les champs obligatoires sont signalés dans le formulaire. Sans nom, adresse email et description du projet, il n’est pas possible de traiter correctement la demande.</p>`},
+      {id:'formulaire',title:'Formulaire de contact',html:`<p>Lorsque vous utilisez le formulaire, sont traitées les informations que vous renseignez : nom, adresse email, entreprise éventuelle, catégorie et description du projet, date et lieu éventuels, offre choisie le cas échéant, budget éventuel, ainsi que les informations librement ajoutées dans le message. La finalité est de répondre à votre demande, d’évaluer la possibilité d’une collaboration et, le cas échéant, de prendre des mesures précontractuelles à votre demande.</p><p>Les champs obligatoires sont signalés dans le formulaire. Sans nom, adresse email et description du projet, il n’est pas possible de traiter correctement la demande.</p>`},
       {id:'base',title:'Base juridique',html:`<p>Lorsqu’une demande concerne la préparation d’un projet ou d’un devis, le traitement est fondé sur les mesures précontractuelles prises à votre demande. Pour une sollicitation générale sans perspective contractuelle immédiate, la réponse peut reposer sur l’intérêt légitime de Nolan Arc à traiter les messages qui lui sont adressés.</p>`},
       {id:'destinataires',title:'Destinataires et sous-traitant du formulaire',html:`<p>Les données sont accessibles à Nolan Arc et transitent, pour l’envoi technique du formulaire, par ${esc(legal.formProcessor.name)}. Ce service agit comme intermédiaire technique pour transmettre le message ; ses propres conditions de traitement et de sécurité s’appliquent également. Aucune donnée du formulaire n’est vendue, louée ni utilisée à des fins publicitaires.</p>`},
       {id:'journaux',title:'Journaux techniques',html:`<p>Comme pour tout site, l’affichage d’une page implique le traitement de votre adresse IP et d’informations techniques (navigateur, page demandée) par les serveurs qui acheminent le site, le temps nécessaire à son fonctionnement et à sa protection contre les abus. Ces traitements sont réalisés par l’hébergeur, Cloudflare, sur le fondement de l’intérêt légitime à assurer la sécurité du site.</p>`},
