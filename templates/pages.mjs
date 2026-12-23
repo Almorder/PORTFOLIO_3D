@@ -422,6 +422,12 @@ export function workPage(){
   </main>` + footer();
 }
 
+// Fin d'une page projet : deux autres réalisations qui ont leur page, puis les trois suites possibles.
+const nextWork = (current, contact) => {
+  const others = featured.filter(p=>p.slug!==current.slug&&projectHref(p).startsWith('/')&&projectMedia(p,false)).slice(0,2);
+  return `<section class="next-work" id="next"><h2>Et ensuite ?</h2>${others.length?`<div class="next-work__grid">${others.map(p=>{ const m=projectMedia(p,false), href=projectHref(p); return `<a class="next-work__card" href="${esc(href)}"><img src="${esc(m.image)}"${m.srcset?` srcset="${esc(m.srcset)}" sizes="(max-width: 760px) 100vw, 60vw"`:''} alt="" loading="lazy" decoding="async"><strong>${esc(p.title)}</strong>${p.type?`<span>${esc(p.type)}</span>`:''}</a>`; }).join('')}</div>`:''}<nav aria-label="Continuer"><a href="/work/">Voir les autres travaux <span aria-hidden="true">↗</span></a><a href="/services/">Voir comment j’interviens <span aria-hidden="true">↗</span></a><a class="next-work__go" href="${contact}">Parler du projet <span aria-hidden="true">↗</span></a></nav></section>`;
+};
+
 export function projectPage(){
   return head({title:`${bol.title} | court métrage de Nolan Ribeiro`, description:bol.summary, path:'/projet/le-bol-den-face/', extraSchema:[{ '@type':'Movie', '@id':`${site.domain}/projet/le-bol-den-face/#film`, name:bol.title, description:bol.summary, dateCreated:bol.year, genre:'Court métrage', inLanguage:'fr', countryOfOrigin:{ '@type':'Country', name:'France' }, image:bolPosterAbs, url:`${site.domain}/projet/le-bol-den-face/`, sameAs:'https://www.youtube.com/watch?v=GbeOQ-hgrtU', director:{ '@id':`${site.domain}/#nolan` }, author:{ '@id':`${site.domain}/#nolan` } }, ...[bolVideo()].filter(Boolean), { '@type':'BreadcrumbList', itemListElement:[{ '@type':'ListItem', position:1, name:'Work', item:`${site.domain}/work/` },{ '@type':'ListItem', position:2, name:bol.title, item:`${site.domain}/projet/le-bol-den-face/` }] }], image:bolPosterAbs, imageWidth:'1280', imageHeight:'720', imageAlt:'Le bol d’en face, court métrage de Nolan Ribeiro', bodyClass:'page-project page-fabrica'}) + header('/projet/le-bol-den-face/') + `<main id="main-content" class="fab-project-page">
     <section class="fab-project-title motion-reveal"><a href="/work/">← Work</a><div><span>${bol.type} · ${bol.year}</span><h1>${bol.title}.</h1></div><p>${bol.summary}</p></section>
@@ -429,7 +435,7 @@ export function projectPage(){
     <section class="fab-project-film" id="film"><div class="external-media project-player ambient-video-player" data-ambient-player data-external-video data-video-id="${bol.videoId}" data-video-title="${bol.title}" style="--poster:url('${bolPoster}')"><div class="external-media__gate"><small>Film · ${bol.year}</small><h2>Regarder<br>${bol.title}</h2><button class="hold-confirm" type="button" data-load-video><span>Lire sur YouTube</span><b aria-hidden="true">▶</b></button><p class="external-media__privacy">Ce geste autorise le chargement du lecteur YouTube et de ses traceurs pour cette lecture. <a href="/cookies/">En savoir plus</a>.</p></div></div><div class="fab-project-meta-head"><span>Fiche du film</span></div>${projectMeta(bol)}</section>
     ${gallerySection(bol, shownMedia(bol).filter(m=>m.key!==(bol.cover||'m-1')&&!(m.kind==='youtube'&&m.videoId===bol.videoId)))}
     <section class="fab-project-story" id="story"><header class="fab-section-heading motion-reveal"><div><h2>Intention.</h2></div><p>${bol.contextText}</p></header><div class="fab-project-story__statement motion-reveal"><span>Problème narratif</span><h3>${bol.intent}</h3></div><div class="fab-project-decisions">${bol.decisions.map((d,i)=>`<article class="motion-reveal"><span>0${i+1}</span><h3>${d.title}</h3><p>${d.text}</p></article>`).join('')}</div></section>
-    <section class="fab-project-next" id="next"><header><small>Continuer</small><h2>Et ensuite ?</h2></header><a href="/work/"><span>01</span><strong>Voir les autres travaux.</strong><b>↗</b></a><a href="/services/"><span>02</span><strong>Voir comment j’interviens.</strong><b>↗</b></a><a href="${contactFor(bol)}"><span>03</span><strong>Parler du projet.</strong><b>↗</b></a></section>
+    ${nextWork(bol,`${contactFor(bol)}`)}
   </main>` + footer();
 }
 
@@ -473,7 +479,7 @@ function generatedProjectPage(p, path){
     <section class="fab-project-film pm-hero" id="media">${mediaBlock(p,cover,0,true)}<div class="fab-project-meta-head"><span>Fiche du projet</span></div>${projectFiche(p, all.length>1?mediaCount(all):'')}</section>
     ${gallerySection(p, rest)}
     ${hasStory?`<section class="fab-project-story" id="story"><header class="fab-section-heading motion-reveal"><div><h2>Intention.</h2></div>${p.contextText?`<p>${esc(p.contextText)}</p>`:''}</header>${p.intent?`<div class="fab-project-story__statement motion-reveal"><span>Intention</span><h3>${esc(p.intent)}</h3></div>`:''}${(p.decisions||[]).length?`<div class="fab-project-decisions">${p.decisions.map((d,i)=>`<article class="motion-reveal"><span>0${i+1}</span><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p></article>`).join('')}</div>`:''}</section>`:''}
-    <section class="fab-project-next" id="next"><header><small>Continuer</small><h2>Et ensuite ?</h2></header><a href="/work/"><span>01</span><strong>Voir les autres travaux.</strong><b>↗</b></a><a href="/services/"><span>02</span><strong>Voir comment j’interviens.</strong><b>↗</b></a><a href="${contactFor(p)}"><span>03</span><strong>Parler du projet.</strong><b>↗</b></a></section>
+    ${nextWork(p,`${contactFor(p)}`)}
   </main>` + footer();
 }
 /** Projets visibles du catalogue, avec leur adresse réelle (page projet, lien externe, sinon le catalogue filtré) : llms.txt. */
@@ -501,8 +507,10 @@ const svImg = (t, sizes) => `<img src="${esc(t.src)}"${t.srcset?` srcset="${esc(
 // Miniature d'une vidéo verticale publiée (image seule : aucune vidéo Instagram n'est chargée ici).
 const svReel = p => { const t=p&&socialThumb(p); return t ? { src:t.src, srcset:t.large?`${t.src} ${t.width||540}w, ${t.large} ${(t.width||540)*2}w`:'', alt:`${p.title}, vidéo verticale` } : null; };
 const svPost = key => instagramPosts.find(p=>p.key===key||p.id===key);
-// Photo d'une demande en mariage dans un projet publié, choisie par sa description.
-const svProposal = () => { const m=projects.filter(p=>p.visible).flatMap(shownMedia).find(x=>x.img&&/^proposal/i.test(x.alt||'')); return m ? { src:m.img.srcSmall, srcset:`${m.img.srcSmall} ${m.img.smallWidth}w, ${m.img.src} ${m.img.width}w`, alt:m.alt } : null; };
+// Photo publiée, retrouvée par le début de son identifiant (catalogue, puis avis).
+const svPhoto = id => { const ph=photos.find(x=>String(x.id||'').startsWith(id)), t=ph||testimonials.find(x=>x.image?.src?.includes(`/${id}`))?.image; return t ? { src:t.srcSmall||t.src, srcset:t.srcSmall?`${t.srcSmall} ${t.smallWidth}w, ${t.src} ${t.width}w`:'', alt:t.alt||'' } : null; };
+// Le moment de la demande : la photo publiée avec l'avis de Pantelis & Maria.
+const svMoment = () => { const t=testimonials.find(x=>x.name==='Pantelis & Maria'), m=t?.image; return m ? { src:m.srcSmall, srcset:`${m.srcSmall} ${m.smallWidth}w, ${m.src} ${m.width}w`, alt:m.alt||`${t.name}, ${t.role}` } : null; };
 // Trois vidéos de marque choisies avec Nolan (Polestar 3, Shooting Bijoux, Mint Jersey), complétées par le catalogue.
 const svReels = () => {
   const chosen=['DXb1EngoSjI','video-7876fb3e','video-d3b2da7f'].map(svPost), rest=catalogItems.filter(it=>it.kind==='social'&&it.cats.includes('reseaux-sociaux')&&!it.cats.includes('mariage')).map(it=>it.post);
@@ -518,13 +526,15 @@ const svMore = (href, label) => `<a class="srv-more" href="${esc(href)}">${esc(l
 
 export function servicesPage(){
   const faqs=site.faqs.services, wed=svOffer('mariage'), ask=svOffer('demande'), content=svOffer('contenu');
-  const teaser=films.find(f=>/mariage/.test(f.slug)), duo=[svReel(svPost(weddingOffers.demande.instagramId)),svProposal()].filter(Boolean), reels=svReels();
+  const teaser=films.find(f=>/mariage/.test(f.slug)), ring=svMoment(), reels=svReels();
+  // Ouverture : une image par chapitre. Sans contenu publié, la liste des prix suffit.
+  const doors=[svPhoto('944fffcc'),svPhoto('295cd014'),svReel(svPost('DXb1EngoSjI'))||reels[0]];
   const index=[['mariage','Mariage',wed],['demande-en-mariage','Demande en mariage',ask],['realisation','Restaurants et marques',content]];
   const also=[['offre-film','Film de marque, court métrage',svOffer('film')],['direction-artistique','Direction artistique',svOffer('direction')],['strategie-de-marque','Stratégie de marque',svOffer('strategie')]];
   return head({title:'Vidéaste mariage et film de marque : tarifs | Nolan Arc',description:'Nolan Ribeiro, vidéaste : film de mariage dès 1 500 €, demande dès 250 €, contenu et direction artistique dès 200 €, stratégie de marque à 89 € / h.',path:'/services/',extraSchema:faqSchema(faqs,'/services/'),bodyClass:'page-services page-fabrica page-v16 page-srv'}) + header('/services/') + `<main id="main-content" class="srv-page">
-    <header class="srv-head">
+    <header class="srv-head${doors.every(Boolean)?' srv-head--doors':''}">
       <h1>Services<span class="title-dot">.</span></h1>
-      <ul class="srv-index">${index.map(([id,name,o])=>`<li><a href="#${id}"><strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
+      <ul class="srv-index">${index.map(([id,name,o],i)=>`<li><a href="#${id}">${doors.every(Boolean)?`<img src="${esc(doors[i].src)}"${doors[i].srcset?` srcset="${esc(doors[i].srcset)}" sizes="(max-width: 760px) 100vw, 33vw"`:''} alt="" decoding="async">`:''}<strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
     </header>
 
     <div data-srv>
@@ -538,13 +548,20 @@ export function servicesPage(){
       </section>
 
       <div class="srv-paper">
-        <section class="srv-ch${duo.length?'':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
-          ${duo.length?`<div class="srv-duo${duo.length>1?'':' srv-duo--one'}">${duo.map(t=>svImg(t,'(max-width: 900px) 48vw, 26vw')).join('')}</div>`:''}
-          <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p>${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}${svQuote('Pantelis & Maria')}</div>
+        <section class="srv-ch${ring?' srv-ch--wide':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
+          ${ring?`<div class="srv-pano">${svImg(ring,'100vw')}</div>`:''}
+          <div class="srv-ch__grid">
+            <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p></div>
+            <div class="srv-ch__offer">${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}</div>
+            ${svQuote('Pantelis & Maria')}
+          </div>
         </section>
-        <section class="srv-ch${reels.length?'':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
-          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'(max-width: 900px) 31vw, 17vw')).join('')}</div>`:''}
-          <div id="offre-contenu"><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p>${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
+        <section class="srv-ch${reels.length?' srv-ch--wide':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
+          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'33vw')).join('')}</div>`:''}
+          <div class="srv-ch__grid" id="offre-contenu">
+            <div><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p></div>
+            <div class="srv-ch__offer">${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
+          </div>
         </section>
         <section class="srv-also" aria-labelledby="srv-also-title">
           <h2 id="srv-also-title">Je fais aussi</h2>
@@ -602,7 +619,7 @@ export function aboutPage(){
 
     <section class="v17-about-workstyle motion-reveal"><span class="fab-dot-label">Travailler avec moi</span><h2>Direct quand il faut trancher.<br>Autonome quand il faut avancer.</h2><div><p>Je peux rejoindre un projet déjà lancé, travailler avec une équipe existante ou prendre davantage de responsabilités quand il faut garder une cohérence de bout en bout.</p><p>Je n’ai pas besoin qu’un projet soit parfaitement défini pour commencer à réfléchir. En revanche, une fois la direction choisie, j’aime que les décisions deviennent rapidement des actions.</p></div></section>
 
-    ${testimonials[0]?`<section class="v17-about-proof motion-reveal"><small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
+    ${testimonials[0]?`<section class="v17-about-proof motion-reveal${testimonials[0].image?' has-photo':''}">${testimonials[0].image?`<img src="${esc(testimonials[0].image.src)}" alt="" width="${testimonials[0].image.width}" height="${testimonials[0].image.height}" loading="lazy" decoding="async">`:''}<small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
     <section class="fab-contact-band fab-contact-band--ember motion-reveal"><div><small>La suite dépend de ce que vous cherchez</small><h2>Regarder ou parler.</h2></div><p>Le Work montre ce que je produis. Services précise ce que je peux prendre en charge. Le contact sert à voir ce que cela peut devenir dans votre contexte.</p><div class="fab-contact-band__actions"><a href="/work/">Voir le Work <span>↗</span></a><a href="/services/">Voir les Services <span>↗</span></a><a href="/contact/">Parler du projet <span>↗</span></a></div></section>
   </main>` + footer();
 }
@@ -835,6 +852,12 @@ export function withdrawalPage(){
 // Films (content/films.mjs) : une page par film, partageable par lien. Lecture automatique muette, en boucle,
 // sur place sur mobile ; un seul bouton, pour le son. L'affiche s'affiche pendant le chargement.
 const SOUND_ICON = `<svg class="film__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="film__icon-off" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="film__icon-on" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+// Sous le film : le projet qui le montre, l'avis de ses clients s'il est publié, et la demande de devis.
+const filmNext = path => {
+  const p=projects.find(x=>x.visible&&filmPageOf(x)===path); if(!p) return '';
+  const t=testimonials.find(x=>x.name===p.title), o=Cat.project(p).includes('mariage')?svOffer('mariage'):null;
+  return `<section class="film-next" aria-label="${esc(p.title)}"><div><h2>${esc(p.title)}</h2>${p.type||p.year?`<p>${esc([p.type,p.year].filter(Boolean).join(' · '))}</p>`:''}</div>${t?`<blockquote>« ${esc(t.quote)} »</blockquote>`:''}<div class="film-next__offer">${o?`<p><small>${esc(o.title)}${o.from?', dès':''}</small> ${esc(o.price)}</p>`:''}<a class="srv-go" href="${o?esc(pricingHref(o)):'/contact/'}">Demander un devis <span aria-hidden="true">↗</span></a></div></section>`;
+};
 export function filmPages(){
   return films.map(f => {
     const path = `/films/${f.slug}/`, poster = f.poster ? mediaUrl(f.poster) : '';
@@ -845,6 +868,7 @@ export function filmPages(){
       <video class="film__video" data-film src="${esc(mediaUrl(f.video))}"${poster ? ` poster="${esc(poster)}"` : ''} autoplay muted loop playsinline preload="auto" aria-label="${esc(f.title)}"></video>
       <button class="film__sound" type="button" data-film-sound aria-pressed="false" aria-label="Activer le son">${SOUND_ICON}</button>
     </div>
+    ${filmNext(path)}
   </main>` + footer();
     return [`films/${f.slug}/index.html`, html, path];
   });
