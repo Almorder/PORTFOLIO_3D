@@ -969,8 +969,9 @@ $$('[data-price-proof]').forEach(section=>{
   const sizeArena=animate=>{
     const {narrow,w,h,R,spread,gap,per}=geo, n=bodies.length;
     const inHand=bodies.filter(b=>b.state==='hand'||b.tween).length, onTable=n-inHand;
-    let next=Math.round(h*(narrow?2.3:1.82)+(narrow?24:40));
-    if(narrow) next=Math.max(next,Math.ceil(onTable/per)*(h+gap)+(inHand?Math.round(h*1.02)+30:40));
+    // Toutes les cartes en main : la table se replie sous le bouton, sans vide. Elle s'ouvre dès qu'une carte en sort.
+    let next=onTable?Math.round(h*(narrow?2.3:1.82)+(narrow?24:40)):Math.round(h*1.06+44);
+    if(narrow&&onTable) next=Math.max(next,Math.ceil(onTable/per)*(h+gap)+(inHand?Math.round(h*1.02)+30:40));
     if(next===H) return;
     H=next; arena.style.setProperty('--arena-h',`${H}px`);
     const cy=H-h/2-10, px=W/2, py=cy+R;
@@ -1007,7 +1008,7 @@ $$('[data-price-proof]').forEach(section=>{
       const row=[];for(let c=0;c<per;c++) row.push({x:W/2+(c-(per-1)/2)*(w+gap)+(r%2?w*.06:0),y:gap/2+h/2+r*(h+gap)});
       row.sort((p,q)=>Math.abs(p.x-W/2)-Math.abs(q.x-W/2)); slots.push(...row);
     }
-    const half=fan[n-1].x-W/2+w/2, cy=fan[Math.floor(n/2)].y;
+    const half=fan[n-1].x-W/2+w/2, cy=Math.round(h*1.82+40)-h/2-10;
     if(W/2+half+w+30<=W) slots.push({x:W/2-half-w/2-30,y:cy},{x:W/2+half+w/2+30,y:cy});
     bodies.forEach((b,i)=>{
       if(b.state==='hand'){Object.assign(b,fan[i],{vx:0,vy:0,va:0,z:i+1});}
@@ -1252,16 +1253,33 @@ $$('[data-bento-more]').forEach(more=>{
 // Work, bento : chaque case a exactement le format de son média (data-ratio = largeur / hauteur publiées : photo,
 // affiche YouTube, miniature ou fichier vidéo des vidéos sociales), donc jamais de recadrage. Un média horizontal
 // (ou un élément mis en avant dans l'admin) prend deux colonnes, les autres une. Dans l'ordre réglé dans l'admin,
-// chaque case se pose sous la colonne (ou la paire de colonnes) la plus courte : c'est la grille qui s'adapte aux
-// formats, quitte à laisser de petits trous sous une case large.
+// chaque case se pose sous la colonne (ou la paire de colonnes) la plus courte. Pour éviter les trous, une case peut
+// avancer ou reculer de quelques places quand cela resserre nettement la grille ; la première ne bouge jamais.
 const bentoPack=(ratios,spans,C,colW,gap)=>{
-  const cols=Array(C).fill(0);
-  const pos=ratios.map((a,i)=>{ const w=Math.min(C,spans[i]); let c0=0, top=Infinity;
-    for(let c=0;c+w<=C;c++){ const t=Math.max(...cols.slice(c,c+w)); if(t<top-.5){ top=t; c0=c; } }
-    const width=colW*w+gap*(w-1), height=width/a;
-    for(let c=c0;c<c0+w;c++) cols[c]=top+height+gap;
-    return { left:c0*(colW+gap), top, width, height }; });
-  return { pos, height:Math.max(0,Math.max(...cols)-gap) };
+  const n=ratios.length;
+  const lay=order=>{
+    const cols=Array(C).fill(0), pos=[]; let lost=0;
+    for(const i of order){ const a=ratios[i], w=Math.min(C,spans[i]); let c0=0, top=Infinity, hole=Infinity;
+      for(let c=0;c+w<=C;c++){ const part=cols.slice(c,c+w), t=Math.max(...part), h=t*w-part.reduce((x,y)=>x+y,0); if(t<top-.5||(t<top+.5&&h<hole)){ top=t; c0=c; hole=h; } }
+      const width=colW*w+gap*(w-1), height=width/a;
+      for(let c=c0;c<c0+w;c++) cols[c]=top+height+gap;
+      lost+=hole; pos[i]={ left:c0*(colW+gap), top, width, height }; }
+    const end=Math.max(0,...cols), tail=end*C-cols.reduce((x,y)=>x+y,0);
+    return { pos, height:Math.max(0,end-gap), lost:lost+tail*.6 };
+  };
+  let order=ratios.map((_,i)=>i), best=lay(order);
+  const cost=(l,o)=>l.lost/colW+o.reduce((sum,i,k)=>sum+Math.abs(i-k),0)*.012;
+  let score=cost(best,order);
+  if(C>1&&n>2&&n<=80) for(let turn=0;turn<12;turn++){
+    let pick=null;
+    for(let from=1;from<n;from++) for(let to=Math.max(1,from-5);to<=Math.min(n-1,from+5);to++){
+      if(to===from) continue;
+      const next=order.slice(); next.splice(to,0,next.splice(from,1)[0]);
+      const l=lay(next), c=cost(l,next); if(c<score-.01){ score=c; pick={ next, l }; } }
+    if(!pick) break;
+    order=pick.next; best=pick.l;
+  }
+  return best;
 };
 
 // Work, catalogue : filtres cumulables (une réalisation s'affiche si elle appartient à au moins une catégorie choisie),

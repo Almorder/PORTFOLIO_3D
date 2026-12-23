@@ -128,12 +128,20 @@ export function header(active='') {
   </div>`;
 }
 
+/** Icônes des moyens de contact, au même trait partout (page Contact et pied de page). */
+export const contactIcons = {
+  mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="m4.5 7.5 6.3 5a2 2 0 0 0 2.4 0l6.3-5"/></svg>',
+  instagram: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle class="is-dot" cx="17.1" cy="6.9" r=".9"/></svg>',
+  youtube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path class="is-dot" d="M10.2 9.2v5.6l4.8-2.8z"/></svg>',
+  call: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M12 12.5v2.6l1.8 1.1"/></svg>',
+};
+
 export function footer() {
   return `<footer class="site-footer fab-footer">
     <div class="fab-footer__brand"><a href="/">Nolan<span>.</span>Arc</a><p>Nolan Ribeiro. Réalisation, direction artistique et stratégie de marque.</p></div>
     <div class="fab-footer__grid">
       <div><small>Navigation</small><a href="/work/">Work</a><a href="/services/">Services</a><a href="/a-propos/">À propos</a><a href="/journal/">Journal</a></div>
-      <div><small>Contact</small><a href="mailto:${site.email}">${site.email}</a><a href="${site.instagram}" target="_blank" rel="noreferrer">Instagram ↗</a><a href="${site.youtube}" target="_blank" rel="noreferrer">YouTube ↗</a></div>
+      <div><small>Contact</small><div class="fab-footer__social"><a href="mailto:${site.email}" aria-label="Écrire un email à Nolan Arc" title="Email">${contactIcons.mail}</a><a href="${site.instagram}" target="_blank" rel="noreferrer" aria-label="Instagram de Nolan Arc (nouvel onglet)" title="Instagram">${contactIcons.instagram}</a><a href="${site.youtube}" target="_blank" rel="noreferrer" aria-label="YouTube de Nolan Arc (nouvel onglet)" title="YouTube">${contactIcons.youtube}</a></div></div>
       <div><small>Légal</small><a href="/mentions-legales/">Mentions légales</a><a href="/confidentialite/">Confidentialité</a><a href="/cgv/">CGV</a><a href="/cookies/">Cookies</a><button class="footer-cookie-link" type="button" data-cookie-settings>Préférences vidéo</button><a href="/retractation/">Rétractation</a></div>
     </div>
     <div class="fab-footer__bottom"><span>© Nolan Arc 2026</span><span>L’intention avant l’image.</span></div>
