@@ -1953,3 +1953,143 @@ c+=(vec3(1.,.83,.64)*b+vec3(1.,.9,.75)*du*exp(-y*.9))*on;c+=(h(u*r+t)-.5)*.018;g
 }
 
 startLoops();
+
+/* À propos, « autour » et « Trois angles » : deux plans (décor, sujet) filmés par une caméra virtuelle : position, focale, mise au point et lumière séparées. */
+if(document.querySelector('[data-camera]')) (() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const mix = (a, b, t) => a + (b - a) * t, cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), ease = t => t * t * (3 - 2 * t);
+  const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  const FS = `#version 300 es
+precision highp float;
+in vec2 u; out vec4 o;
+uniform sampler2D B, S, W;
+uniform vec2 r, eB, cB, eS, cS, eW;
+uniform float bB, bS, bW, aW, lB, lS, t, warm;
+const float G = 2.399963;
+vec4 lens(sampler2D T, vec2 c, vec2 e, float b) {
+  if (b < .0006) return texture(T, c);
+  vec2 px = vec2(b, b * r.x / r.y) * e;
+  float lod = max(0., log2(b * e.x * float(textureSize(T, 0).x) / 2.6));
+  vec4 s = vec4(0.); float n = 0.;
+  for (int i = 0; i < 40; i++) {
+    float f = float(i) + .5, d = sqrt(f / 40.);
+    vec2 q = vec2(cos(f * G), sin(f * G)) * d;
+    vec4 k = textureLod(T, c + q * px, lod);
+    float w = 1. + 5. * pow(max(k.r, max(k.g, k.b)), 7.);
+    s += k * w; n += w;
+  }
+  return s / n;
+}
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }
+void main() {
+  vec2 q = u - .5;
+  vec3 c = lens(B, cB + q * eB, eB, bB).rgb * lB;
+  c *= mix(vec3(1.), vec3(1.05, 1., .92), warm);
+  if (aW > 0.) { vec4 w = lens(W, .5 + q * eW, eW, bW) * aW; c = c * (1. - w.a) + w.rgb; }
+  vec2 p = cS + q * eS;
+  vec4 s = lens(S, p, eS, bS);
+  if (p.x < 0. || p.x > 1. || p.y < 0.) s = vec4(0.);
+  c = c * (1. - s.a) + s.rgb * lS;
+  c += (h(u * r + t) - .5) * .03;
+  o = vec4(c, 1.);
+}`;
+  const VS = `#version 300 es
+in vec2 p; out vec2 u; void main() { u = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0, 1); }`;
+
+  async function scene(box, step, word) {
+    const canvas = box.querySelector('canvas');
+    // Rien n'est chargé tant que la section est loin.
+    await new Promise(ok => new IntersectionObserver((es, o) => { if (es.some(e => e.isIntersecting)) { o.disconnect(); ok(); } }, { rootMargin: '900px' }).observe(canvas));
+    const [a, b] = await Promise.all([load(box.dataset.back), load(box.dataset.front)]);
+    const g = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
+    if (!g) return;
+    const P = g.createProgram();
+    for (const [k, c] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const s = g.createShader(k); g.shaderSource(s, c); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(s)); g.attachShader(P, s); }
+    g.linkProgram(P); g.useProgram(P);
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+    const at = g.getAttribLocation(P, 'p'); g.enableVertexAttribArray(at); g.vertexAttribPointer(at, 2, g.FLOAT, false, 0, 0);
+    g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    const T = [0, 1, 2].map(() => g.createTexture());
+    const up = (n, im) => { g.activeTexture(g.TEXTURE0 + n); g.bindTexture(g.TEXTURE_2D, T[n]); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, im); g.generateMipmap(g.TEXTURE_2D); for (const [k, v] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, v); };
+    up(0, a); up(1, b); up(2, new ImageData(1, 1));
+    const U = {}, u = n => U[n] ?? (U[n] = g.getUniformLocation(P, n));
+    ['B', 'S', 'W'].forEach((n, i) => g.uniform1i(u(n), i));
+    const ia = a.naturalWidth / a.naturalHeight, mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+    let raf = 0, seen = false, last = 0, W = 0, H = 0, q = 1, slow = .016, born = 0; // q : baisse la définition si l'appareil peine
+    let lost = false; canvas.addEventListener('webglcontextlost', () => { lost = true; canvas.classList.remove('is-on'); });
+    if (!still && matchMedia('(hover: hover)').matches) {
+      box.addEventListener('pointermove', e => { const q = box.getBoundingClientRect(); mouse.tx = (e.clientX - q.left) / q.width - .5; mouse.ty = (e.clientY - q.top) / q.height - .5; });
+      box.addEventListener('pointerleave', () => { mouse.tx = mouse.ty = 0; });
+    }
+    const draw = now => {
+      raf = 0; if (lost) return; const raw = (now - last) / 1000 || .016, dt = Math.min(.1, raw); last = now; if (!born) born = now;
+      if (raw < .2) slow += (raw - slow) * .05; if (slow > .024 && q > .5 && now - born > 1500) { q -= .25; slow = .016; born = now; }
+      const d = Math.min(devicePixelRatio || 1, 1.5) * q, w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d);
+      if (!w) return;
+      if (w !== W || h !== H) { W = canvas.width = w; H = canvas.height = h; if (word) up(2, word(w, h)); }
+      mouse.x += (mouse.tx - mouse.x) * .06; mouse.y += (mouse.ty - mouse.y) * .06;
+      const ca = canvas.clientWidth / canvas.clientHeight, ex = ca > ia ? 1 : ca / ia, ey = ca > ia ? ia / ca : 1;
+      const s = step({ dt, t: now / 1000, mouse, mobile: innerWidth <= 820, still });
+      const plane = (c, z) => { const x = ex / z, y = ey / z; return { e: [x, y], c: [cl(c[0], x / 2, 1 - x / 2), cl(c[1], y / 2, 1 - y / 2)] }; };
+      const B = plane(s.bg, s.bgZoom), S = plane(s.fg, s.fgZoom);
+      // Le sujet garde son décalage même au bord de l'image.
+      const off = [s.fg[0] - s.bg[0], s.fg[1] - s.bg[1]];
+      S.c = [B.c[0] + off[0] + (s.anchor[0] - B.c[0]) * (1 - s.bgZoom / s.fgZoom), B.c[1] + off[1] + (s.anchor[1] - B.c[1]) * (1 - s.bgZoom / s.fgZoom)];
+      g.viewport(0, 0, w, h);
+      g.uniform2f(u('r'), w, h); g.uniform2f(u('eB'), ...B.e); g.uniform2f(u('cB'), ...B.c); g.uniform2f(u('eS'), ...S.e); g.uniform2f(u('cS'), ...S.c);
+      const wz = s.wordZoom || 1; g.uniform2f(u('eW'), 1 / wz, 1 / wz);
+      for (const k of ['bB', 'bS', 'bW', 'aW', 'lB', 'lS', 'warm']) g.uniform1f(u(k), s[k] || 0);
+      g.uniform1f(u('t'), still ? 0 : now / 1000 % 60);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      canvas.classList.add('is-on');
+      if (seen && !still) go();
+    };
+    const go = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) { last = performance.now(); go(); } }, { rootMargin: '80px' }).observe(canvas);
+    addEventListener('resize', go, { passive: true });
+    return go;
+  }
+
+  /* 25. La caméra recule, le décor arrive, puis la mise au point passe des mariés à ce qu'il y a autour. */
+  const A = document.querySelector('[data-camera="autour"]');
+  if (A) document.fonts.load('500 100px Yrsa').catch(() => {}).then(() => {
+    let p = still ? 1 : 0;
+    const word = (w, h) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), m = innerWidth <= 820;
+      let f = 200; x.font = `500 ${f}px Yrsa, Georgia, serif`; if ('letterSpacing' in x) x.letterSpacing = `${-.045 * f}px`;
+      f *= w * (m ? .93 : .86) / x.measureText('autour.').width; x.font = `500 ${f}px Yrsa, Georgia, serif`; if ('letterSpacing' in x) x.letterSpacing = `${-.045 * f}px`;
+      x.fillStyle = '#CC460C'; x.textAlign = 'center'; x.fillText('autour.', w / 2, m ? h * .255 : Math.min(h * .45, f * .8)); return c;
+    };
+    return scene(A, ({ dt, mouse, mobile }) => {
+      const r = A.querySelector('.cam-a__v').getBoundingClientRect(), q = still ? 1 : cl((innerHeight * .78 - r.top) / (innerHeight * .72));
+      p += (q - p) * Math.min(1, dt * 4.5);
+      const e = ease(p), k = ease(cl((p - .3) / .6)), an = mobile ? [.515, .5] : [.51, .56];
+      return { bg: [an[0] + mouse.x * .012, an[1] + mouse.y * .008], bgZoom: mix(2.1, 1.03, e), fg: [an[0] + mouse.x * .045, an[1] + mouse.y * .02], fgZoom: mix(1.5, 1.06, e), anchor: [.51, .62],
+        bB: mix(.03, 0, k), bS: 0, bW: mix(.035, 0, k), aW: ease(cl((p - .22) / .4)), wordZoom: mix(1.35, 1, e), lB: mix(.34, .9, ease(cl((p - .1) / .8))), lS: mix(.86, 1, e), warm: 1 };
+    }, word);
+  }).catch(() => {});
+
+  /* 26. Une seule photo, trois cadrages : la caméra se déplace dans l'image. */
+  const Z = document.querySelector('[data-camera="angles"]');
+  if (Z) {
+    const CUT = [
+      { c: [.27, .4], z: 1.5, f: 1.62, bB: .011, bS: 0, lB: .62, lS: 1.25 },
+      { c: [.5, .36], z: 1.02, f: 1.04, bB: 0, bS: 0, lB: 1, lS: 1 },
+      { c: [.77, .43], z: 2.15, f: 2.6, bB: 0, bS: .02, lB: 1.08, lS: .7 }];
+    const WIDE = { c: [.5, .4], z: 1.02, f: 1.04, bB: .02, bS: .02, lB: .35, lS: .5 };
+    let n = 0, on = still; const cur = JSON.parse(JSON.stringify(still ? CUT[0] : WIDE)), V = {};
+    const B = [...Z.querySelectorAll('button')], art = [...Z.querySelectorAll('article')];
+    const pick = i => { n = i; on = true; art.forEach((a, k) => { a.classList.toggle('is-open', k === i); B[k].setAttribute('aria-expanded', k === i); }); wake?.(); };
+    let wake; B.forEach((b, i) => { b.onclick = () => pick(i); });
+    const spring = (k, to, dt, o = cur) => { const v = V[k] || 0, w = 3.6, x = o - to, m = (v + w * x) * dt, e = Math.exp(-w * dt); V[k] = (v - w * m) * e; return to + (x + m) * e; };
+    scene(Z, ({ dt, mouse, t }) => {
+      if (!on && Z.querySelector('.cam-b__v').getBoundingClientRect().top < innerHeight * .55) on = true;
+      const T = on ? CUT[n] : WIDE;
+      if (still) Object.assign(cur, JSON.parse(JSON.stringify(T)));
+      else { for (const k of ['z', 'f', 'bB', 'bS', 'lB', 'lS']) cur[k] = spring(k, T[k], dt, cur[k]); for (const i of [0, 1]) cur.c[i] = spring('c' + i, T.c[i], dt, cur.c[i]); }
+      const sway = still ? 0 : Math.sin(t * .35) * .006;
+      return { bg: [cur.c[0] + sway + mouse.x * .015, cur.c[1] + mouse.y * .01], bgZoom: Math.max(1.02, cur.z), fg: [cur.c[0] + sway * 2.6 + mouse.x * .05, cur.c[1] + mouse.y * .02], fgZoom: Math.max(1.02, cur.f), anchor: [.27, .5],
+        bB: Math.max(0, cur.bB), bS: Math.max(0, cur.bS), lB: cur.lB, lS: cur.lS };
+    }).then(g => { wake = g; }).catch(() => {});
+  }
+})();
