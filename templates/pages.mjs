@@ -422,6 +422,12 @@ export function workPage(){
   </main>` + footer();
 }
 
+// Fin d'une page projet : deux autres réalisations qui ont leur page, puis les trois suites possibles.
+const nextWork = (current, contact) => {
+  const others = featured.filter(p=>p.slug!==current.slug&&projectHref(p).startsWith('/')&&projectMedia(p,false)).slice(0,2);
+  return `<section class="next-work" id="next"><h2>Et ensuite ?</h2>${others.length?`<div class="next-work__grid">${others.map(p=>{ const m=projectMedia(p,false), href=projectHref(p); return `<a class="next-work__card" href="${esc(href)}"><img src="${esc(m.image)}"${m.srcset?` srcset="${esc(m.srcset)}" sizes="(max-width: 760px) 100vw, 60vw"`:''} alt="" loading="lazy" decoding="async"><strong>${esc(p.title)}</strong>${p.type?`<span>${esc(p.type)}</span>`:''}</a>`; }).join('')}</div>`:''}<nav aria-label="Continuer"><a href="/work/">Voir les autres travaux <span aria-hidden="true">↗</span></a><a href="/services/">Voir comment j’interviens <span aria-hidden="true">↗</span></a><a class="next-work__go" href="${contact}">Parler du projet <span aria-hidden="true">↗</span></a></nav></section>`;
+};
+
 export function projectPage(){
   return head({title:`${bol.title} | court métrage de Nolan Ribeiro`, description:bol.summary, path:'/projet/le-bol-den-face/', extraSchema:[{ '@type':'Movie', '@id':`${site.domain}/projet/le-bol-den-face/#film`, name:bol.title, description:bol.summary, dateCreated:bol.year, genre:'Court métrage', inLanguage:'fr', countryOfOrigin:{ '@type':'Country', name:'France' }, image:bolPosterAbs, url:`${site.domain}/projet/le-bol-den-face/`, sameAs:'https://www.youtube.com/watch?v=GbeOQ-hgrtU', director:{ '@id':`${site.domain}/#nolan` }, author:{ '@id':`${site.domain}/#nolan` } }, ...[bolVideo()].filter(Boolean), { '@type':'BreadcrumbList', itemListElement:[{ '@type':'ListItem', position:1, name:'Work', item:`${site.domain}/work/` },{ '@type':'ListItem', position:2, name:bol.title, item:`${site.domain}/projet/le-bol-den-face/` }] }], image:bolPosterAbs, imageWidth:'1280', imageHeight:'720', imageAlt:'Le bol d’en face, court métrage de Nolan Ribeiro', bodyClass:'page-project page-fabrica'}) + header('/projet/le-bol-den-face/') + `<main id="main-content" class="fab-project-page">
     <section class="fab-project-title motion-reveal"><a href="/work/">← Work</a><div><span>${bol.type} · ${bol.year}</span><h1>${bol.title}.</h1></div><p>${bol.summary}</p></section>
@@ -429,7 +435,7 @@ export function projectPage(){
     <section class="fab-project-film" id="film"><div class="external-media project-player ambient-video-player" data-ambient-player data-external-video data-video-id="${bol.videoId}" data-video-title="${bol.title}" style="--poster:url('${bolPoster}')"><div class="external-media__gate"><small>Film · ${bol.year}</small><h2>Regarder<br>${bol.title}</h2><button class="hold-confirm" type="button" data-load-video><span>Lire sur YouTube</span><b aria-hidden="true">▶</b></button><p class="external-media__privacy">Ce geste autorise le chargement du lecteur YouTube et de ses traceurs pour cette lecture. <a href="/cookies/">En savoir plus</a>.</p></div></div><div class="fab-project-meta-head"><span>Fiche du film</span></div>${projectMeta(bol)}</section>
     ${gallerySection(bol, shownMedia(bol).filter(m=>m.key!==(bol.cover||'m-1')&&!(m.kind==='youtube'&&m.videoId===bol.videoId)))}
     <section class="fab-project-story" id="story"><header class="fab-section-heading motion-reveal"><div><h2>Intention.</h2></div><p>${bol.contextText}</p></header><div class="fab-project-story__statement motion-reveal"><span>Problème narratif</span><h3>${bol.intent}</h3></div><div class="fab-project-decisions">${bol.decisions.map((d,i)=>`<article class="motion-reveal"><span>0${i+1}</span><h3>${d.title}</h3><p>${d.text}</p></article>`).join('')}</div></section>
-    <section class="fab-project-next" id="next"><header><small>Continuer</small><h2>Et ensuite ?</h2></header><a href="/work/"><span>01</span><strong>Voir les autres travaux.</strong><b>↗</b></a><a href="/services/"><span>02</span><strong>Voir comment j’interviens.</strong><b>↗</b></a><a href="${contactFor(bol)}"><span>03</span><strong>Parler du projet.</strong><b>↗</b></a></section>
+    ${nextWork(bol,`${contactFor(bol)}`)}
   </main>` + footer();
 }
 
@@ -457,6 +463,8 @@ const gallerySection = (p, list) => list.length ? `<section class="pm-gallery" i
 const projectFiche = (p, count='') => `<dl class="project-meta-list">${[['Type',p.type],['Contexte',p.context],['Client',p.client],['Rôle',p.role],['Année',p.year],['Lieu',p.location],['Format',p.format],['Caméra',p.camera],['Médias',count],['Résultat',p.result]].filter(([,v])=>v).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
 function generatedProjectPage(p, path){
   const all = shownMedia(p), cover = all.find(m=>m.key===p.cover) || all[0], rest = all.filter(m=>m!==cover);
+  const pjToc = lineToc([{id:'media',label:'Projet'},...(rest.length?[{id:'galerie',label:'Galerie'}]:[]),...((p.contextText||p.intent||(p.decisions||[]).length)?[{id:'story',label:'Intention'}]:[]),{id:'next',label:'Suite'}]);
+  const photo = cover?.kind==='photo';
   const hasStory = p.contextText || p.intent || (p.decisions||[]).length;
   const image = absImage(cover) || `${site.domain}/assets/og-home.png`;
   // Description : le résumé, complété pour rester entre 70 et 170 caractères (moteurs de recherche).
@@ -467,13 +475,15 @@ function generatedProjectPage(p, path){
   const videos = all.filter(m=>m.kind!=='photo').map(m=>videoSchema({ name:m.caption?`${p.title} : ${m.caption}`:p.title, description:desc, thumbnail:absImage(m), uploadDate:p.uploadDate, duration:m===cover?p.duration:'', embedUrl:m.kind==='youtube'?`https://www.youtube-nocookie.com/embed/${m.videoId}`:m.kind==='instagram'?`${igUrl(m.instagramId)}embed/`:undefined, url:m.kind==='youtube'?`https://www.youtube.com/watch?v=${m.videoId}`:m.kind==='instagram'?igUrl(m.instagramId):`${site.domain}${path}` })).filter(Boolean)
     .map((v,i)=>{ const m=all.filter(x=>x.kind!=='photo')[i]; return m?.kind==='file' ? { ...v, contentUrl:absSrc(m.video.src) } : v; });
   const work = { '@type':'CreativeWork', '@id':`${site.domain}${path}#projet`, name:p.title, description:desc, url:`${site.domain}${path}`, ...(p.year?{ dateCreated:p.year }:{}), ...(p.type?{ genre:p.type }:{}), inLanguage:'fr', image:all.map(absImage).filter(Boolean).slice(0,12), author:{ '@id':`${site.domain}/#nolan` }, creator:{ '@id':`${site.domain}/#nolan` } };
-  return head({ title:`${p.title} | ${p.type ? `${p.type.toLowerCase()} de ` : 'projet de '}Nolan Ribeiro`, description:desc, path, image, imageWidth:String(cover?.img?.width||1280), imageHeight:String(cover?.img?.height||720), imageAlt:cover?.alt||p.title, extraSchema:[work, ...videos, { '@type':'BreadcrumbList', itemListElement:[{ '@type':'ListItem', position:1, name:'Work', item:`${site.domain}/work/` },{ '@type':'ListItem', position:2, name:p.title, item:`${site.domain}${path}` }] }], bodyClass:'page-project page-fabrica' }) + header(path) + `<main id="main-content" class="fab-project-page pm-page${cover?.kind==='photo'&&cover.img.height>cover.img.width?' pm-page--portrait':''}">
-    <section class="fab-project-title motion-reveal"><a href="/work/">← Work</a><div><span>${esc([p.type,p.year].filter(Boolean).join(' · ')||'Projet')}</span><h1>${esc(p.title)}.</h1></div>${p.summary?`<p>${esc(p.summary)}</p>`:''}</section>
-    ${lineToc([{id:'media',label:'Projet'},...(rest.length?[{id:'galerie',label:'Galerie'}]:[]),...(hasStory?[{id:'story',label:'Intention'}]:[]),{id:'next',label:'Suite'}])}
-    <section class="fab-project-film pm-hero" id="media">${mediaBlock(p,cover,0,true)}<div class="fab-project-meta-head"><span>Fiche du projet</span></div>${projectFiche(p, all.length>1?mediaCount(all):'')}</section>
+  return head({ title:`${p.title} | ${p.type ? `${p.type.toLowerCase()} de ` : 'projet de '}Nolan Ribeiro`, description:desc, path, image, imageWidth:String(cover?.img?.width||1280), imageHeight:String(cover?.img?.height||720), imageAlt:cover?.alt||p.title, extraSchema:[work, ...videos, { '@type':'BreadcrumbList', itemListElement:[{ '@type':'ListItem', position:1, name:'Work', item:`${site.domain}/work/` },{ '@type':'ListItem', position:2, name:p.title, item:`${site.domain}${path}` }] }], bodyClass:`page-project page-fabrica${photo?' page-pj-cover':''}` }) + header(path) + `<main id="main-content" class="fab-project-page pm-page">
+    ${photo?`<section class="pj-cover" id="media"><figure>${pImg(cover.img,cover.alt,true,'100vw')}</figure><a href="/work/">← Work</a><h1>${esc(p.title)}.</h1></section>
+    <section class="pj-intro">${p.summary?`<p>${esc(p.summary)}</p>`:''}${projectFiche(p, all.length>1?mediaCount(all):'')}</section>
+    ${pjToc}`:`<section class="fab-project-title motion-reveal"><a href="/work/">← Work</a><div><span>${esc([p.type,p.year].filter(Boolean).join(' · ')||'Projet')}</span><h1>${esc(p.title)}.</h1></div>${p.summary?`<p>${esc(p.summary)}</p>`:''}</section>
+    ${pjToc}
+    <section class="fab-project-film pm-hero" id="media">${mediaBlock(p,cover,0,true)}<div class="fab-project-meta-head"><span>Fiche du projet</span></div>${projectFiche(p, all.length>1?mediaCount(all):'')}</section>`}
     ${gallerySection(p, rest)}
     ${hasStory?`<section class="fab-project-story" id="story"><header class="fab-section-heading motion-reveal"><div><h2>Intention.</h2></div>${p.contextText?`<p>${esc(p.contextText)}</p>`:''}</header>${p.intent?`<div class="fab-project-story__statement motion-reveal"><span>Intention</span><h3>${esc(p.intent)}</h3></div>`:''}${(p.decisions||[]).length?`<div class="fab-project-decisions">${p.decisions.map((d,i)=>`<article class="motion-reveal"><span>0${i+1}</span><h3>${esc(d.title)}</h3><p>${esc(d.text)}</p></article>`).join('')}</div>`:''}</section>`:''}
-    <section class="fab-project-next" id="next"><header><small>Continuer</small><h2>Et ensuite ?</h2></header><a href="/work/"><span>01</span><strong>Voir les autres travaux.</strong><b>↗</b></a><a href="/services/"><span>02</span><strong>Voir comment j’interviens.</strong><b>↗</b></a><a href="${contactFor(p)}"><span>03</span><strong>Parler du projet.</strong><b>↗</b></a></section>
+    ${nextWork(p,`${contactFor(p)}`)}
   </main>` + footer();
 }
 /** Projets visibles du catalogue, avec leur adresse réelle (page projet, lien externe, sinon le catalogue filtré) : llms.txt. */
@@ -501,8 +511,10 @@ const svImg = (t, sizes) => `<img src="${esc(t.src)}"${t.srcset?` srcset="${esc(
 // Miniature d'une vidéo verticale publiée (image seule : aucune vidéo Instagram n'est chargée ici).
 const svReel = p => { const t=p&&socialThumb(p); return t ? { src:t.src, srcset:t.large?`${t.src} ${t.width||540}w, ${t.large} ${(t.width||540)*2}w`:'', alt:`${p.title}, vidéo verticale` } : null; };
 const svPost = key => instagramPosts.find(p=>p.key===key||p.id===key);
-// Photo d'une demande en mariage dans un projet publié, choisie par sa description.
-const svProposal = () => { const m=projects.filter(p=>p.visible).flatMap(shownMedia).find(x=>x.img&&/^proposal/i.test(x.alt||'')); return m ? { src:m.img.srcSmall, srcset:`${m.img.srcSmall} ${m.img.smallWidth}w, ${m.img.src} ${m.img.width}w`, alt:m.alt } : null; };
+// Photo publiée, retrouvée par le début de son identifiant (catalogue, puis avis).
+const svPhoto = id => { const ph=photos.find(x=>String(x.id||'').startsWith(id)), t=ph||testimonials.find(x=>x.image?.src?.includes(`/${id}`))?.image; return t ? { src:t.srcSmall||t.src, srcset:t.srcSmall?`${t.srcSmall} ${t.smallWidth}w, ${t.src} ${t.width}w`:'', alt:t.alt||'' } : null; };
+// Le moment de la demande : la photo publiée avec l'avis de Pantelis & Maria.
+const svMoment = () => { const t=testimonials.find(x=>x.name==='Pantelis & Maria'), m=t?.image; return m ? { src:m.srcSmall, srcset:`${m.srcSmall} ${m.smallWidth}w, ${m.src} ${m.width}w`, alt:m.alt||`${t.name}, ${t.role}` } : null; };
 // Trois vidéos de marque choisies avec Nolan (Polestar 3, Shooting Bijoux, Mint Jersey), complétées par le catalogue.
 const svReels = () => {
   const chosen=['DXb1EngoSjI','video-7876fb3e','video-d3b2da7f'].map(svPost), rest=catalogItems.filter(it=>it.kind==='social'&&it.cats.includes('reseaux-sociaux')&&!it.cats.includes('mariage')).map(it=>it.post);
@@ -518,33 +530,42 @@ const svMore = (href, label) => `<a class="srv-more" href="${esc(href)}">${esc(l
 
 export function servicesPage(){
   const faqs=site.faqs.services, wed=svOffer('mariage'), ask=svOffer('demande'), content=svOffer('contenu');
-  const teaser=films.find(f=>/mariage/.test(f.slug)), duo=[svReel(svPost(weddingOffers.demande.instagramId)),svProposal()].filter(Boolean), reels=svReels();
+  const teaser=films.find(f=>/mariage/.test(f.slug)), ring=svMoment(), reels=svReels();
+  // Ouverture : une image par chapitre. Sans contenu publié, la liste des prix suffit.
+  const doors=[svPhoto('944fffcc'),svPhoto('295cd014'),svReel(svPost('DXb1EngoSjI'))||reels[0]];
   const index=[['mariage','Mariage',wed],['demande-en-mariage','Demande en mariage',ask],['realisation','Restaurants et marques',content]];
   const also=[['offre-film','Film de marque, court métrage',svOffer('film')],['direction-artistique','Direction artistique',svOffer('direction')],['strategie-de-marque','Stratégie de marque',svOffer('strategie')]];
   return head({title:'Vidéaste mariage et film de marque : tarifs | Nolan Arc',description:'Nolan Ribeiro, vidéaste : film de mariage dès 1 500 €, demande dès 250 €, contenu et direction artistique dès 200 €, stratégie de marque à 89 € / h.',path:'/services/',extraSchema:faqSchema(faqs,'/services/'),bodyClass:'page-services page-fabrica page-v16 page-srv'}) + header('/services/') + `<main id="main-content" class="srv-page">
-    <header class="srv-head">
+    <header class="srv-head${doors.every(Boolean)?' srv-head--doors':''}">
       <h1>Services<span class="title-dot">.</span></h1>
-      <ul class="srv-index">${index.map(([id,name,o])=>`<li><a href="#${id}"><strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
+      <ul class="srv-index">${index.map(([id,name,o],i)=>`<li><a href="#${id}">${doors.every(Boolean)?`<img src="${esc(doors[i].src)}"${doors[i].srcset?` srcset="${esc(doors[i].srcset)}" sizes="(max-width: 760px) 100vw, 33vw"`:''} alt="" decoding="async">`:''}<strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
     </header>
 
     <div data-srv>
       <section class="srv-ch srv-ch--wedding" id="mariage" ${svChapter(wed,wed.title)}>
-        <div class="srv-film"><img src="/assets/video/services-mariage.webp" width="1920" height="1080" alt="Extrait du teaser de mariage de Nawel et Yanis" fetchpriority="high"><video data-cat-loop data-src="/assets/video/services-mariage.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
+        <div class="srv-film"><img src="/assets/video/services-mariage.webp" width="1920" height="1080" alt="Extrait du teaser de mariage de Nawel et Yanis" fetchpriority="high"><video data-cat-loop data-src="/assets/video/services-mariage.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><h2>Un jour qui ne se rejoue pas.</h2></div>
         <div class="srv-ch__grid">
-          <div><p class="srv-kind">Mariage</p><h2>Un jour qui ne se rejoue pas.</h2><p class="srv-line">${esc(wed.text)}</p></div>
+          <div><p class="srv-line">${esc(wed.text)}</p></div>
           <div class="srv-ch__offer">${svBig(wed)}${svFacts([pricingDetails.mariage.includes[0],...pricingDetails.mariage.deliverables])}${svAction(wed, teaser?svMore(`/films/${teaser.slug}/`,'Voir le teaser en entier'):catalogCount('mariage')?svMore(catalogHref('mariage'),'Voir les réalisations'):'')}</div>
           ${svQuote('Nawel & Yanis')}
         </div>
       </section>
 
       <div class="srv-paper">
-        <section class="srv-ch${duo.length?'':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
-          ${duo.length?`<div class="srv-duo${duo.length>1?'':' srv-duo--one'}">${duo.map(t=>svImg(t,'(max-width: 900px) 48vw, 26vw')).join('')}</div>`:''}
-          <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p>${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}${svQuote('Pantelis & Maria')}</div>
+        <section class="srv-ch${ring?' srv-ch--wide':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
+          ${ring?`<div class="srv-pano">${svImg(ring,'100vw')}</div>`:''}
+          <div class="srv-ch__grid">
+            <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p></div>
+            <div class="srv-ch__offer">${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}</div>
+            ${svQuote('Pantelis & Maria')}
+          </div>
         </section>
-        <section class="srv-ch${reels.length?'':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
-          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'(max-width: 900px) 31vw, 17vw')).join('')}</div>`:''}
-          <div id="offre-contenu"><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p>${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
+        <section class="srv-ch${reels.length?' srv-ch--wide':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
+          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'33vw')).join('')}</div>`:''}
+          <div class="srv-ch__grid" id="offre-contenu">
+            <div><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p></div>
+            <div class="srv-ch__offer">${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
+          </div>
         </section>
         <section class="srv-also" aria-labelledby="srv-also-title">
           <h2 id="srv-also-title">Je fais aussi</h2>
@@ -557,7 +578,7 @@ export function servicesPage(){
 
     <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title">
       <h2 id="srv-faq-title">Questions<span class="title-dot">.</span></h2>
-      ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><p>${esc(f.answer)}</p></details>`).join('\n      ')}
+      ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><div class="srv-a"><p>${esc(f.answer)}</p></div></details>`).join('\n      ')}
     </section>
 
     <section class="srv-end"><h2>Une date, une idée&nbsp;? Écrivez-moi.</h2><a class="srv-go" href="/contact/">Demander un devis <span aria-hidden="true">↗</span></a></section>
@@ -583,9 +604,10 @@ export function aboutPage(){
   const worlds = [];
   for(const want of [it=>it.kind==='photo'&&it.cats.includes('mariage'), it=>it.title==='Polestar 3', it=>it.title==='Boxing Reel', it=>it.title==='Mint Jersey']){ const hit=verticals.find(it=>!worlds.includes(it)&&want(it))||verticals.find(it=>!worlds.includes(it)&&it.kind==='social'); if(hit) worlds.push(hit); }
   return head({title:'À propos de Nolan Ribeiro, vidéaste et photographe | Nolan Arc',description:'Nolan Ribeiro, vidéaste, photographe, réalisateur et directeur artistique derrière Nolan Arc : parcours, pratique de la vidéo depuis 2022 et manière de travailler.',path:'/a-propos/',extraSchema:[{ '@type':'AboutPage', '@id':`${site.domain}/a-propos/#about`, url:`${site.domain}/a-propos/`, mainEntity:{ '@id':`${site.domain}/#nolan` } }],bodyClass:'page-about page-fabrica page-v17'}) + header('/a-propos/') + `<main id="main-content" class="v17-about-page">
-    <section class="v17-about-hero" id="nolan">
-      <figure class="v17-about-portrait"><img src="/assets/nolan-portrait.jpg" alt="Portrait de Nolan Ribeiro" data-nolan-portrait></figure>
-      <div class="v17-about-hero__copy"><span class="fab-dot-label">Nolan Ribeiro · Nolan Arc</span><h1>Je ne suis pas arrivé à ces trois disciplines <em>par plan de carrière.</em></h1><p>J’ai surtout continué à suivre les problèmes que j’avais envie de résoudre : raconter mieux, rendre un univers cohérent, puis comprendre pourquoi certaines idées fonctionnent réellement.</p><p>Je m’appelle Nolan Ribeiro, je suis vidéaste, photographe et réalisateur, et Nolan Arc est le nom sous lequel je travaille.</p><div class="v17-about-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
+    <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light>
+      <figure class="v17-about-portrait"><img src="/assets/nolan-portrait.jpg" alt="Portrait de Nolan Ribeiro" width="1023" height="1537" fetchpriority="high" data-nolan-portrait><canvas aria-hidden="true"></canvas></figure>
+      <h1>Je m’appelle Nolan.</h1>
+      <div class="nl-hero__foot"><p>Nolan Ribeiro, vidéaste, photographe et réalisateur. Nolan Arc est le nom sous lequel je travaille.</p><div class="nl-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
     </section>
 
     <section class="v17-about-origin motion-reveal"><span class="fab-dot-label">Depuis 2022</span><div><h2>La vidéo m’a appris à penser avant, pendant et après l’image.</h2><p>Plus de cinquante vidéos plus tard, ce que je retiens n’est pas seulement la technique. C’est la capacité à anticiper ce qu’il faudra obtenir sur le terrain, à décider vite quand le réel ne suit pas le plan et à garder assez de matière pour réécrire proprement au montage.</p></div>${aboutFigure(wide,'v17-about-origin__still','100vw')}</section>
@@ -598,11 +620,11 @@ export function aboutPage(){
       <article class="motion-reveal"><h3>Décider</h3><p>Quand la direction est suffisamment claire, je préfère avancer, mesurer puis corriger plutôt que prolonger une réflexion qui n’ajoute plus de valeur.</p></article>
     </div></section>
 
-    <section class="v17-about-curiosity motion-reveal"><div><span class="fab-dot-label">Curieux par nature</span><h2>Entrer dans un nouvel univers est souvent la partie qui m’intéresse le plus.</h2></div><div class="v17-about-curiosity__bento"><article>${aboutFigure(worlds[0],'v17-about-curiosity__image','(max-width: 900px) 50vw, 24vw')}<strong>Je creuse vite.</strong><p>Quand un sujet m’intéresse, comprendre son vocabulaire, ses références et ses contraintes ne ressemble pas à une corvée.</p></article><article>${aboutFigure(worlds[1],'v17-about-curiosity__image','(max-width: 900px) 50vw, 24vw')}<strong>Je change d’échelle.</strong><p>Je peux regarder un détail de cadre puis revenir à la perception globale d’une marque ou à son objectif business.</p></article><article>${aboutFigure(worlds[2],'v17-about-curiosity__image','(max-width: 900px) 50vw, 24vw')}<strong>Je reste concret.</strong><p>Une idée devient intéressante lorsqu’on sait comment la produire, où la diffuser et ce qu’elle doit améliorer.</p></article><article>${aboutFigure(worlds[3],'v17-about-curiosity__image','(max-width: 900px) 50vw, 24vw')}<strong>Je m’adapte sans lisser.</strong><p>Comprendre un nouvel univers ne veut pas dire le rendre générique : l’objectif est justement d’identifier ce qui lui appartient.</p></article></div></section>
+    <section class="v17-about-curiosity motion-reveal"><div><span class="fab-dot-label">Curieux par nature</span><h2>Entrer dans un nouvel univers est souvent la partie qui m’intéresse le plus.</h2></div><div class="v17-about-curiosity__bento" data-curiosity><article class="is-open">${aboutFigure(worlds[0],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="true" aria-controls="curieux-1"><strong>Je creuse vite.</strong></button><p id="curieux-1">Quand un sujet m’intéresse, comprendre son vocabulaire, ses références et ses contraintes ne ressemble pas à une corvée.</p></article><article>${aboutFigure(worlds[1],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-2"><strong>Je change d’échelle.</strong></button><p id="curieux-2">Je peux regarder un détail de cadre puis revenir à la perception globale d’une marque ou à son objectif business.</p></article><article>${aboutFigure(worlds[2],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-3"><strong>Je reste concret.</strong></button><p id="curieux-3">Une idée devient intéressante lorsqu’on sait comment la produire, où la diffuser et ce qu’elle doit améliorer.</p></article><article>${aboutFigure(worlds[3],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-4"><strong>Je m’adapte sans lisser.</strong></button><p id="curieux-4">Comprendre un nouvel univers ne veut pas dire le rendre générique : l’objectif est justement d’identifier ce qui lui appartient.</p></article></div></section>
 
     <section class="v17-about-workstyle motion-reveal"><span class="fab-dot-label">Travailler avec moi</span><h2>Direct quand il faut trancher.<br>Autonome quand il faut avancer.</h2><div><p>Je peux rejoindre un projet déjà lancé, travailler avec une équipe existante ou prendre davantage de responsabilités quand il faut garder une cohérence de bout en bout.</p><p>Je n’ai pas besoin qu’un projet soit parfaitement défini pour commencer à réfléchir. En revanche, une fois la direction choisie, j’aime que les décisions deviennent rapidement des actions.</p></div></section>
 
-    ${testimonials[0]?`<section class="v17-about-proof motion-reveal"><small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
+    ${testimonials[0]?`<section class="v17-about-proof motion-reveal${testimonials[0].image?' has-photo':''}">${testimonials[0].image?`<img src="${esc(testimonials[0].image.src)}" alt="" width="${testimonials[0].image.width}" height="${testimonials[0].image.height}" loading="lazy" decoding="async">`:''}<small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
     <section class="fab-contact-band fab-contact-band--ember motion-reveal"><div><small>La suite dépend de ce que vous cherchez</small><h2>Regarder ou parler.</h2></div><p>Le Work montre ce que je produis. Services précise ce que je peux prendre en charge. Le contact sert à voir ce que cela peut devenir dans votre contexte.</p><div class="fab-contact-band__actions"><a href="/work/">Voir le Work <span>↗</span></a><a href="/services/">Voir les Services <span>↗</span></a><a href="/contact/">Parler du projet <span>↗</span></a></div></section>
   </main>` + footer();
 }
@@ -611,7 +633,7 @@ export function journalPage(){
   return head({title:'Journal de tournage : préparation, cadrage, montage | Nolan Arc',description:'Notes pratiques de Nolan Ribeiro (Nolan Arc), vidéaste, photographe et réalisateur, sur la préparation, le cadrage et le montage d’un film.',path:'/journal/',bodyClass:'page-journal'}) + header('/journal/') + `<main id="main-content">
     <section class="journal-hero motion-reveal"><span class="eyebrow">Journal</span><h1>Ce que je regarde<br><em>avant d’appuyer sur REC.</em></h1><p>Préparation, cadrage, rythme : des décisions concrètes que j’utilise pour éviter de tourner ou monter au hasard.</p></section>
     <section class="journal-stack">${notes.map((n,i)=>`<article id="${n.slug}" class="motion-reveal"><span>0${i+1}</span><small>${n.category} · ${n.date}</small><h2>${n.title}</h2><p>${n.excerpt}</p></article>`).join('')}</section>
-    <section class="journal-bridge motion-reveal"><span class="eyebrow">Dans un vrai projet</span><div><h2>Voir ces choix appliqués dans un film.</h2><a class="text-link" href="/projet/le-bol-den-face/">Le bol d’en face <span>↗</span></a></div></section>
+    <section class="journal-bridge motion-reveal"><img src="${bolPoster}" alt="" width="1280" height="720" loading="lazy" decoding="async"><div><h2>Voir ces choix appliqués dans un film.</h2><a href="/projet/le-bol-den-face/">Le bol d’en face <span>↗</span></a></div></section>
   </main>` + footer();
 }
 
@@ -835,6 +857,12 @@ export function withdrawalPage(){
 // Films (content/films.mjs) : une page par film, partageable par lien. Lecture automatique muette, en boucle,
 // sur place sur mobile ; un seul bouton, pour le son. L'affiche s'affiche pendant le chargement.
 const SOUND_ICON = `<svg class="film__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path class="film__icon-off" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path class="film__icon-on" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+// Sous le film : le projet qui le montre, l'avis de ses clients s'il est publié, et la demande de devis.
+const filmNext = path => {
+  const p=projects.find(x=>x.visible&&filmPageOf(x)===path); if(!p) return '';
+  const t=testimonials.find(x=>x.name===p.title), o=Cat.project(p).includes('mariage')?svOffer('mariage'):null;
+  return `<section class="film-next" aria-label="${esc(p.title)}"><div><h2>${esc(p.title)}</h2>${p.type||p.year?`<p>${esc([p.type,p.year].filter(Boolean).join(' · '))}</p>`:''}</div>${t?`<blockquote>« ${esc(t.quote)} »</blockquote>`:''}<div class="film-next__offer">${o?`<p><small>${esc(o.title)}${o.from?', dès':''}</small> ${esc(o.price)}</p>`:''}<a class="srv-go" href="${o?esc(pricingHref(o)):'/contact/'}">Demander un devis <span aria-hidden="true">↗</span></a></div></section>`;
+};
 export function filmPages(){
   return films.map(f => {
     const path = `/films/${f.slug}/`, poster = f.poster ? mediaUrl(f.poster) : '';
@@ -845,6 +873,7 @@ export function filmPages(){
       <video class="film__video" data-film src="${esc(mediaUrl(f.video))}"${poster ? ` poster="${esc(poster)}"` : ''} autoplay muted loop playsinline preload="auto" aria-label="${esc(f.title)}"></video>
       <button class="film__sound" type="button" data-film-sound aria-pressed="false" aria-label="Activer le son">${SOUND_ICON}</button>
     </div>
+    ${filmNext(path)}
   </main>` + footer();
     return [`films/${f.slug}/index.html`, html, path];
   });

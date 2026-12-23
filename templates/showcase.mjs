@@ -55,8 +55,8 @@ const tmLayout=n=>{
   return { k, r, c, span:1+(r*c-m), tpl:c?`minmax(0,${f}fr) repeat(${c},minmax(0,1fr))`:'minmax(0,1fr)', km, single, mrows:single?km:1+Math.ceil(mm/2), modd:!single&&mm%2===1,
     size: k<=3?'l':k<=6?'m':'s', msize: km<=3?'l':'s' };
 };
-const tmCard=(t,i,L)=>`<article class="motion-reveal${i===0?' is-featured':''}${i>0&&i===L.k-1&&L.span>1?' tm-span':''}${i>=L.km&&i<L.k?' tm-m-extra':''}${!L.single&&L.modd&&i===L.km-1?' tm-m-span':''}"${i>0&&i===L.k-1&&L.span>1?` style="--tm-span:${L.span}"`:''}>
-      <div class="v16-stars" aria-hidden="true">★★★★★</div>
+const tmCard=(t,i,L)=>`<article class="motion-reveal${i===0?' is-featured':''}${i===0&&t.image?' has-photo':''}${i>0&&i===L.k-1&&L.span>1?' tm-span':''}${i>=L.km&&i<L.k?' tm-m-extra':''}${!L.single&&L.modd&&i===L.km-1?' tm-m-span':''}"${i>0&&i===L.k-1&&L.span>1?` style="--tm-span:${L.span}"`:''}>
+      ${i===0&&t.image?`<img class="tm-photo" src="${esc(t.image.src)}" alt="" width="${t.image.width}" height="${t.image.height}" loading="lazy" decoding="async">`:''}<div class="v16-stars" aria-hidden="true">★★★★★</div>
       <blockquote>« ${esc(t.quote)} »</blockquote>
       <footer><span class="tm-who">${avatar(t)}<strong>${esc(t.name)}</strong></span>${t.role?`<span>${esc(t.role)}</span>`:''}</footer>
       <button type="button" class="morph-hit" data-morph-open="morph-panel-${i}" aria-haspopup="dialog" aria-label="Lire l’avis de ${esc(t.name)}"></button>

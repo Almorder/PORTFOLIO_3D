@@ -1511,6 +1511,11 @@ $$('[data-black-hole]').forEach(root=>{
 });
 
 // Reveal elements only when JS is present; no content is hidden without JS.
+// À propos, « Curieux par nature » : un univers ouvert à la fois.
+$$('[data-curiosity]').forEach(list=>{
+  const items=$$('article',list);
+  items.forEach(item=>$('button',item)?.addEventListener('click',()=>items.forEach(other=>{ const on=other===item; other.classList.toggle('is-open',on); $('button',other)?.setAttribute('aria-expanded',String(on)); })));
+});
 const revealTargets=$$('.motion-reveal,.work-entry,.satellite-link,.note-card,.client-proof,.decision-cascade article');
 if('IntersectionObserver' in window && !reduced){
   document.documentElement.classList.add('reveal-enabled');
@@ -1775,6 +1780,19 @@ $$('[data-faq-section]').forEach(section=>{
   });
 });
 
+// Services, FAQ : même mouvement que les autres FAQ du site (hauteur et opacité, une seule réponse ouverte).
+// Sans JavaScript, ce sont de simples <details> qui s'ouvrent.
+$$('.srv-faq').forEach(section=>{
+  const items=$$('.srv-q',section), timers=new Map(); section.classList.add('is-animated');
+  const close=item=>{ item.classList.remove('is-open'); clearTimeout(timers.get(item)); if(reduced) item.open=false; else timers.set(item,setTimeout(()=>{ item.open=false; },460)); };
+  const open=item=>{ clearTimeout(timers.get(item)); item.open=true; void item.offsetHeight; item.classList.add('is-open'); };
+  items.forEach(item=>{
+    $('summary',item).addEventListener('click',event=>{ event.preventDefault(); const next=!item.classList.contains('is-open'); items.forEach(o=>{ if(o!==item&&o.classList.contains('is-open')) close(o); }); if(next) open(item); else close(item); });
+    // Ouverture par le navigateur (recherche dans la page) : la réponse s'affiche aussi.
+    item.addEventListener('toggle',()=>{ if(item.open&&!item.classList.contains('is-open')) item.classList.add('is-open'); });
+  });
+});
+
 // Line Menu TOC: collapsed rail at rest. It opens on hover/focus and closes a moment after the pointer leaves.
 $$('[data-line-toc]').forEach(toc=>{
   const links=$$('a[data-toc-target]',toc);
@@ -1877,6 +1895,61 @@ if(srv){
     video.addEventListener('volumechange',paint);
     paint();
   }
+}
+
+// À propos : la lumière suit la souris ou le doigt sur le portrait. Sans WebGL, le portrait reste affiché, fondu dans le noir.
+const light=$('[data-nolan-light]');
+if(light){
+  const img=$('img',light), canvas=$('canvas',light), title=$('h1',light);
+  const start=()=>{
+    const gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'});
+    if(!gl||!img.naturalWidth) return;
+    const prog=gl.createProgram();
+    for(const [type,code] of [[gl.VERTEX_SHADER,`attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}`],[gl.FRAGMENT_SHADER,`precision highp float;varying vec2 u;uniform sampler2D F;uniform vec2 r;uniform vec2 l;uniform float t,on,ar;
+float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 a=vec2(r.x/r.y,1.);vec2 q=vec2((u.x-.5)*a.x,u.y);vec2 uv=vec2(q.x/ar+.5,u.y);vec2 e=(uv-vec2(.5,.66))/vec2(.26,.24);float dp=exp(-dot(e,e))+.45*smoothstep(.55,.1,uv.y)*exp(-pow((uv.x-.5)/.42,4.));uv-=vec2((l.x-.5)*.022,(l.y-.6)*.012)*dp;
+vec3 c=texture2D(F,clamp(uv,0.,1.)).rgb;float in_=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*smoothstep(0.,.13,uv.x)*smoothstep(1.,.87,uv.x)*smoothstep(0.,.3,uv.y);
+float lx=(l.x-.5)*a.x;float ld=length((q-vec2(lx*.8,mix(.56,.72,l.y)))/vec2(.42,.62));float lit=.3+1.15*exp(-ld*ld);float side=1.+(q.x*lx>0.?1.:-1.)*min(abs(q.x)*abs(lx)*4.5,.42);
+c*=in_*lit*side*on;c*=mix(vec3(1.),vec3(1.09,1.,.88),exp(-ld));
+float y=1.12-u.y,cx=(q.x-lx*(.25+y*.75)),w=.025+y*.23;float b=exp(-pow(cx/w,2.))*(.26*exp(-y*1.5))*(.72+.45*ns(vec2(q.x*5.+t*.05,u.y*4.-t*.09)));vec2 g=q*46.+vec2(t*.18,-t*.32);float du=smoothstep(.986,1.,h(floor(g)))*smoothstep(.34,.0,length(fract(g)-.5))*exp(-pow(cx/(w*1.2),2.))*.55;
+c+=(vec3(1.,.83,.64)*b+vec3(1.,.9,.75)*du*exp(-y*.9))*on;c+=(h(u*r+t)-.5)*.018;gl_FragColor=vec4(max(c,vec3(.018,.013,.01)),1.);}`]]){
+      const sh=gl.createShader(type); gl.shaderSource(sh,code); gl.compileShader(sh); gl.attachShader(prog,sh);
+    }
+    gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) return;
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+    const at=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+    const u=Object.fromEntries(['r','l','t','on','ar'].map(n=>[n,gl.getUniformLocation(prog,n)]));
+    let x=.5,y=.6,tx=null,ty=.6,on=reduced?1:.25,last=0,raf=0,seen=false,lost=false;
+    const draw=now=>{
+      raf=0; if(lost) return;
+      const dt=Math.min(.05,(now-last)/1000||0), t=now/1000; last=now;
+      on+=(1-on)*Math.min(1,dt*1.8);
+      x+=((tx??(reduced?.5:.5+Math.sin(t*.45)*.2))-x)*.05; y+=((tx===null?.6:ty)-y)*.05;
+      const d=Math.min(devicePixelRatio||1,1.5), w=Math.round(canvas.clientWidth*d), h=Math.round(canvas.clientHeight*d);
+      if(canvas.width!==w||canvas.height!==h){ canvas.width=w; canvas.height=h; }
+      gl.viewport(0,0,w,h); gl.uniform2f(u.r,w,h); gl.uniform2f(u.l,x,y); gl.uniform1f(u.t,reduced?0:t%600); gl.uniform1f(u.on,on); gl.uniform1f(u.ar,img.naturalWidth/img.naturalHeight);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      title.style.setProperty('--x',`${x*100}%`);
+      light.classList.add('is-lit');
+      if(seen&&!reduced) raf=requestAnimationFrame(draw);
+    };
+    const go=()=>{ if(!raf) raf=requestAnimationFrame(draw); };
+    if(!reduced){
+      light.addEventListener('pointermove',e=>{ const b=canvas.getBoundingClientRect(); tx=(e.clientX-b.left)/b.width; ty=1-(e.clientY-b.top)/b.height; });
+      for(const n of ['pointerleave','pointercancel']) light.addEventListener(n,()=>{ tx=null; });
+    }
+    canvas.addEventListener('webglcontextlost',()=>{ lost=true; light.classList.remove('is-lit'); });
+    new IntersectionObserver(([e])=>{ seen=e.isIntersecting; if(seen){ last=performance.now(); go(); } }).observe(light);
+    addEventListener('resize',go,{passive:true});
+  };
+  if(img.complete) start(); else img.addEventListener('load',start,{once:true});
 }
 
 startLoops();
