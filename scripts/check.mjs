@@ -433,20 +433,18 @@ if((project.match(/class="project-meta-list"/g)||[]).length!==1) fail('Project V
 if(/Détails de production|La fiche technique/i.test(project)) fail('Project V17: duplicate production-detail section found');
 
 // SERVICES (services5) : besoins en accordéon, billets à détacher, étapes, avis, FAQ. Ancres reçues de l'accueil,
-// SERVICES (serv61) : un onglet par besoin, un seul panneau visible, devis en un clic, FAQ native. Ancres reçues de
+// SERVICES : index avec prix, trois chapitres toujours visibles, devis en un clic, FAQ native. Ancres reçues de
 // l'accueil, de la section mariage et du schéma des offres ; offres et prix = content/pricing.mjs ; aucune image de stock.
 for(const id of ['realisation','mariage','demande-en-mariage','direction-artistique','strategie-de-marque','offre-contenu']) if(!services.includes(`id="${id}"`)) fail(`Services: anchor #${id} missing (home, wedding section and Offer schema link to it)`);
-{ const tabs=[...services.matchAll(/<a class="srv-tab" role="tab" id="srv-tab-([\w-]+)" href="#\1" aria-controls="\1" aria-selected="(true|false)"/g)];
-  if(tabs.length!==4||tabs.map(t=>t[1]).join()!=='realisation,mariage,direction-artistique,strategie-de-marque'||tabs.filter(t=>t[2]==='true').length!==1) fail('Services: four tabs (role tab, link to the panel) with exactly one selected');
-  if(!services.includes('role="tablist" aria-label="Choisir votre besoin"')) fail('Services: tabs need a labelled tablist');
-  for(const [,id] of tabs) if(!new RegExp(`<section class="srv-panel" id="${id}" role="tabpanel" aria-labelledby="srv-tab-${id}" tabindex="0"`).test(services)) fail(`Services: panel ${id} must be a labelled tabpanel`);
-  if((services.match(/role="tabpanel"[^>]* hidden>/g)||[]).length!==3) fail('Services: one panel visible, the three others hidden until chosen');
-  if(!css.includes('.no-js .srv-panel[hidden]{display:grid!important')) fail('Services: without JavaScript every panel must stay readable'); }
+{ const chapters=[...services.matchAll(/<section class="srv-ch[^"]*" id="([\w-]+)" data-srv-chapter data-name="[^"]+" data-price="([^"]+)" data-href="([^"]+)"/g)].map(m=>m.slice(1).join('|'));
+  if(chapters.join()!=='mariage|dès 1 500 €|/contact/?intent=moment&amp;offre=mariage,demande-en-mariage|dès 250 €|/contact/?intent=moment&amp;offre=demande,realisation|dès 200 €|/contact/?intent=brand&amp;offre=contenu') fail('Services: three chapters in order (wedding, proposal, restaurants and brands), each with its own price and quote link');
+  if([...((services.match(/<ul class="srv-index">([\s\S]*?)<\/ul>/)||[])[1]||'').matchAll(/href="#([\w-]+)"/g)].map(x=>x[1]).join()!=='mariage,demande-en-mariage,realisation') fail('Services: the index must link to the three chapters');
+  if(/<section class="srv-ch[^>]* hidden/.test(services)) fail('Services: every chapter stays readable, with or without JavaScript'); }
 { const { pricing:offers }=await import('../content/pricing.mjs');
   // Deux clics de l'arrivée au formulaire prérempli : un onglet, puis « Demander un devis » (Contact avec l'offre).
   for(const o of offers){ const m=services.match(new RegExp(`<a class="srv-go[^"]*" href="/contact/\\?intent=${o.intent}&amp;offre=${o.key}">Demander un devis`)); if(!m) fail(`Services: « Demander un devis » for ${o.key} must open Contact with the offer`); }
   for(const o of offers) if(!services.includes(o.price.replace(/'/g,'&#39;'))) fail(`Services: published price missing for ${o.key}`);
-  if(!/<dt>À partir de<\/dt><dd>200 €<\/dd>/.test(services.slice(services.indexOf('id="realisation"'),services.indexOf('id="mariage"')))) fail('Services: Réalisation shows « À partir de 200 € »');
+  if(!/<p class="srv-price"><small>dès<\/small> 200 €<\/p>/.test(services.slice(services.indexOf('id="realisation"'),services.indexOf('class="srv-also"')))) fail('Services: content for restaurants and brands shows « dès 200 € »');
   if(!services.includes('<h2>Un jour qui ne se rejoue pas.</h2>')) fail('Services: validated wedding title missing');
   const strat=services.slice(services.indexOf('id="strategie-de-marque"'),services.indexOf('class="srv-terms"'));
   if(/1 mois et demi/.test(strat)||(services.match(/<dd>1 mois et demi max<\/dd>/g)||[]).length!==3) fail('Services: delivery within 1.5 months on every delivered service, not on the strategy session');
@@ -455,7 +453,7 @@ for(const id of ['realisation','mariage','demande-en-mariage','direction-artisti
   if((services.match(/class="srv-reply">Réponse sous 48 h ouvrées</g)||[]).length!==4||!services.includes('Acompte de 40 % à la commande, solde avant la prestation. <a href="/cgv/">')) fail('Services: reply time near the button and common terms (deposit, CGV) expected');
   if(!services.includes('data-srv-bar')||!css.includes('.srv-bar.is-on')) fail('Services: sticky quote bar expected on phones'); }
 if(/images\.unsplash\.com/.test(services.split('<main')[1]||'')) fail('Services: no stock image (R1: real work only)');
-if(!app.includes("history.replaceState(null,'',`#${panels[i].id}`)")||!/ArrowRight:\(i\+1\)%n,ArrowLeft/.test(app)||!app.includes("closest?.('[data-srv-panel]')")) fail('Services: tabs switch without reload, URL follows, arrow keys move, anchors inside a panel open it');
+if(!app.includes("$$('[data-srv-chapter]',srv)")||!app.includes('barPrice.textContent=now.dataset.price; barGo.href=now.dataset.href')) fail('Services: the sticky bar follows the chapter on screen (name, price, quote link)');
 if(/class="sv-|data-reel|data-ticket|data-quote|data-steps|data-fold/.test(services)||/\.sv-[a-z]/.test(css)) fail('Services: the refused sv- components must not come back');
 if(!services.includes('id="faq-services"')||(services.match(/<details class="srv-q">/g)||[]).length!==siteData.faqs.services.length) fail('Services: dedicated FAQ missing');
 if(services.includes(`data-post-id="${(await import('../content/wedding.mjs')).weddingOffers.demande.instagramId}"`)) fail('Services: the Instagram proposal video stays off this page');
