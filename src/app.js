@@ -1511,6 +1511,11 @@ $$('[data-black-hole]').forEach(root=>{
 });
 
 // Reveal elements only when JS is present; no content is hidden without JS.
+// À propos, « Curieux par nature » : un univers ouvert à la fois.
+$$('[data-curiosity]').forEach(list=>{
+  const items=$$('article',list);
+  items.forEach(item=>$('button',item)?.addEventListener('click',()=>items.forEach(other=>{ const on=other===item; other.classList.toggle('is-open',on); $('button',other)?.setAttribute('aria-expanded',String(on)); })));
+});
 const revealTargets=$$('.motion-reveal,.work-entry,.satellite-link,.note-card,.client-proof,.decision-cascade article');
 if('IntersectionObserver' in window && !reduced){
   document.documentElement.classList.add('reveal-enabled');

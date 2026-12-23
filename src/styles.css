@@ -2833,3 +2833,89 @@ html.is-viewer-open{overflow:hidden}
 .film-next small{display:block;margin-bottom:8px;font:500 15px/1.2 var(--body);color:rgba(240,235,226,.76)}
 .film-next .srv-go{white-space:nowrap}
 @media(max-width:980px){.film-next{grid-template-columns:1fr;gap:28px}.film-next .srv-go{width:100%}}
+
+/* Deuxième planche, sections gardées par Nolan : Mariage, Curieux par nature, ouverture photo d'un projet, renvoi du Journal */
+.srv-ch.srv-ch--wedding{padding:8px 8px 90px}
+.srv-ch--wedding .srv-film{margin:0;height:clamp(520px,60vw,880px);aspect-ratio:auto}
+.srv-ch--wedding .srv-film::after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,rgba(8,7,6,.86))}
+.srv-ch--wedding .srv-film h2{position:absolute;z-index:1;left:48px;right:48px;bottom:44px;max-width:6.6em;color:var(--paper);font-size:clamp(72px,10.6vw,170px);line-height:.84;letter-spacing:-.045em}
+.srv-ch--wedding .srv-ch__grid{display:grid;grid-template-columns:1.15fr 1fr auto;grid-template-rows:auto auto 1fr;gap:0 64px;padding:44px 48px 0}
+.srv-ch--wedding .srv-ch__grid>div:first-child{grid-column:1;grid-row:1}
+.srv-ch--wedding .srv-quote{grid-column:1;grid-row:2/4;margin-top:26px}
+.srv-ch--wedding .srv-ch__offer{display:contents}
+.srv-ch--wedding .srv-facts{grid-column:2;grid-row:1;margin:0}
+.srv-ch--wedding .srv-facts li:first-child{border-top:0;padding-top:0}
+.srv-ch--wedding .srv-delay{grid-column:2;grid-row:2;align-self:start}
+.srv-ch--wedding .srv-ch__offer .srv-price{grid-column:3;grid-row:1;align-self:start;font-size:76px;line-height:.9;letter-spacing:-.04em}
+.srv-ch--wedding .srv-act{grid-column:3;grid-row:2;flex-direction:column;align-items:flex-start;gap:14px;margin-top:18px}
+.srv-ch--wedding .srv-reply{grid-column:3;grid-row:3}
+@media(max-width:1000px) and (min-width:761px){.srv-ch--wedding .srv-ch__grid{gap:0 34px;padding:34px 24px 0}.srv-ch--wedding .srv-ch__offer .srv-price{font-size:58px}}
+@media(max-width:760px){
+  .srv-ch.srv-ch--wedding{padding:6px 6px 56px}
+  .srv-ch--wedding .srv-film{margin:0;height:min(150vw,72svh);border-radius:22px}
+  .srv-ch--wedding .srv-film h2{left:18px;right:18px;bottom:22px;font-size:17.4vw}
+  .srv-ch--wedding .srv-ch__grid{display:flex;flex-direction:column;align-items:stretch;padding:24px 12px 0}
+  .srv-ch--wedding .srv-ch__offer .srv-price{order:-4;margin:0;font-size:58px}
+  .srv-ch--wedding .srv-act{order:-3;align-items:stretch}
+  .srv-ch--wedding .srv-reply{order:-2}
+  .srv-ch--wedding .srv-ch__grid>div:first-child{order:-1;margin-top:22px}
+  .srv-ch--wedding .srv-facts{margin-top:26px}
+}
+.v17-about-curiosity{margin:0;padding:clamp(64px,7vw,100px) 8px 8px;border-radius:0;background:none}
+.v17-about-curiosity>div:first-child{padding:0 48px}
+.v17-about-curiosity>div:first-child h2{max-width:14em;text-wrap:balance}
+.v17-about-curiosity__bento{display:flex;gap:8px;height:clamp(520px,47vw,760px);margin-top:46px}
+.v17-about-curiosity__bento article{position:relative;isolation:isolate;flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;padding:28px;border-radius:28px;overflow:hidden;color:var(--paper);background:var(--ink);transition:flex-grow .7s cubic-bezier(.2,.8,.2,1)}
+.v17-about-curiosity__bento article.is-open{flex-grow:2.8}
+.v17-about-curiosity__bento .v17-about-curiosity__image{position:absolute;z-index:-2;inset:0;margin:0;aspect-ratio:auto;border-radius:0}
+.v17-about-curiosity__bento .v17-about-curiosity__image img{object-position:50% 40%}
+.v17-about-curiosity__bento article::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(transparent 42%,rgba(8,7,6,.86))}
+.v17-about-curiosity__bento button{padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer}
+.v17-about-curiosity__bento button::after{content:"";position:absolute;inset:0}
+.v17-about-curiosity__bento button:focus-visible{outline:0}
+.v17-about-curiosity__bento article:has(button:focus-visible){outline:3px solid var(--ember);outline-offset:3px}
+.v17-about-curiosity__bento strong{display:block;margin:0;font:500 clamp(28px,2.5vw,40px)/1 var(--serif);letter-spacing:-.03em}
+.v17-about-curiosity__bento p{width:min(44ch,37vw);max-width:none;margin:14px 0 0;color:rgba(240,235,226,.9);font-size:16px;line-height:1.5}
+html:not(.no-js) .v17-about-curiosity__bento article:not(.is-open) p{display:none}
+.v17-about-curiosity__bento article.is-open p{animation:curieux .5s .2s both}
+@keyframes curieux{from{opacity:0;transform:translateY(10px)}}
+@media(max-width:760px){
+  .v17-about-curiosity{margin:0;padding:56px 6px 6px}
+  .v17-about-curiosity>div:first-child{padding:0 12px}
+  .v17-about-curiosity__bento{flex-direction:column;gap:6px;height:760px;margin-top:26px}
+  .v17-about-curiosity__bento article{min-height:112px;padding:18px;border-radius:22px}
+  .v17-about-curiosity__bento article.is-open{flex-grow:3.6}
+  .v17-about-curiosity__bento p{width:auto}
+  .no-js .v17-about-curiosity__bento{height:auto}
+  .no-js .v17-about-curiosity__bento article{padding-top:150px}
+}
+.page-pj-cover .site-header.fab-header:not(.is-docked){color:var(--paper);--fnb-dot:var(--ember-soft)}
+.page-pj-cover main.fab-project-page{padding-top:0}
+.pj-cover{position:relative;margin:8px;height:calc(100svh - 16px);min-height:560px;max-height:1100px;border-radius:28px;overflow:hidden;background:var(--ink);color:var(--paper)}
+.pj-cover figure{position:absolute;inset:0;margin:0}
+.pj-cover img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 58%}
+.pj-cover::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(8,7,6,.55),transparent 26%,transparent 48%,rgba(8,7,6,.74))}
+.pj-cover a{position:absolute;z-index:1;left:40px;top:calc(var(--header) + 14px);display:inline-flex;align-items:center;min-height:44px;color:inherit;font:600 15px/1 var(--body)}
+.pj-cover h1{position:absolute;z-index:1;left:40px;right:40px;bottom:30px;margin:0;color:inherit;font:500 clamp(84px,15vw,250px)/.8 var(--serif);letter-spacing:-.05em;overflow-wrap:break-word}
+.pj-intro{display:grid;grid-template-columns:1fr 1.1fr;gap:80px;padding:46px 48px clamp(40px,5vw,80px)}
+.pj-intro>p{margin:0;max-width:58ch;font-size:18px;line-height:1.6}
+.pj-intro .project-meta-list{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:22px 30px;margin:0;padding:0;border:0}
+.pj-intro .project-meta-list>div{display:block;min-height:0;padding:0;border:0;border-radius:0;background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.pj-intro .project-meta-list dt{color:#6b6158;font:500 14px/1.2 var(--body);letter-spacing:0;text-transform:none}
+.pj-intro .project-meta-list dd{margin:6px 0 0;color:var(--ink);font:600 16px/1.4 var(--body)}
+@media(min-width:1000px){.pj-intro{padding-left:104px}}
+@media(max-width:760px){
+  .pj-cover{margin:6px;height:min(82svh,680px);min-height:480px;border-radius:22px}
+  .pj-cover a{left:18px}
+  .pj-cover h1{left:16px;right:16px;bottom:20px;font-size:21vw}
+  .pj-intro{grid-template-columns:1fr;gap:28px;padding:24px 18px 44px}
+  .pj-intro>p{font-size:16px}
+}
+.page-journal .journal-bridge{display:grid;grid-template-columns:1.75fr 1fr;gap:0;align-items:stretch;margin:8px;padding:0;border:0;border-radius:28px;overflow:hidden;background:var(--ink);color:var(--paper)}
+.journal-bridge>img{display:block;width:100%;height:100%;min-height:100%;aspect-ratio:16/9;object-fit:cover}
+.journal-bridge>div{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:34px;padding:44px}
+.page-journal .journal-bridge h2{margin:0;color:inherit;font:500 clamp(46px,4.9vw,84px)/.94 var(--serif);letter-spacing:-.04em;text-transform:none;text-wrap:balance}
+.journal-bridge a{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:56px;padding:0 28px;border-radius:99px;background:var(--paper);color:var(--ink);font:600 12px/1 var(--ui);letter-spacing:.08em;text-transform:uppercase;transition:background .25s,color .25s}
+.journal-bridge a:hover,.journal-bridge a:focus-visible{background:var(--ember);color:var(--paper)}
+@media(max-width:760px){.page-journal .journal-bridge{grid-template-columns:1fr;margin:6px;border-radius:22px}.journal-bridge>div{padding:26px 18px 18px}.journal-bridge a{width:100%}}
+@media(prefers-reduced-motion:reduce){.v17-about-curiosity__bento article,.journal-bridge a{transition:none}.v17-about-curiosity__bento article.is-open p{animation:none}}
