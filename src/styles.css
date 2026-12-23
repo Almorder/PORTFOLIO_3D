@@ -2946,3 +2946,38 @@ html:not(.no-js) .v17-about-curiosity__bento article:not(.is-open) p{display:non
 .page-about .site-header.fab-header:not(.is-docked){color:var(--paper);--fnb-dot:var(--ember-soft)}
 .nl-hero .v17-about-portrait{top:0}
 .nl-hero .v17-about-portrait::after{content:"";position:absolute;inset:0 0 auto;height:130px;background:linear-gradient(rgba(5,4,3,.78),transparent)}
+
+/* Troisième série gardée par Nolan : À propos « Depuis 2022 », ouverture et principes du Journal */
+.v17-about-page .v17-about-origin.nl-split{display:grid;grid-template-columns:1.5fr 1fr;gap:0;min-height:clamp(560px,48vw,760px);margin:8px;padding:0;border-radius:28px;overflow:hidden;background:var(--ink);color:var(--paper)}
+.nl-split figure{position:relative;margin:0;min-height:100%}
+.nl-split figure img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.v17-about-page .nl-split>div{display:flex;flex-direction:column;justify-content:space-between;gap:40px;padding:44px}
+.v17-about-page .nl-split>div h2{max-width:none;margin:0;font-size:clamp(50px,5.3vw,92px);line-height:.92;letter-spacing:-.04em;text-wrap:balance}
+.v17-about-page .nl-split>div p{max-width:38ch;margin:0;font-size:17px;line-height:1.55;color:rgba(240,235,226,.86)}
+.page-journal main:has(>.jr-hero){padding-top:0}
+.page-journal .site-header.fab-header:not(.is-docked){color:var(--paper);--fnb-dot:var(--ember-soft)}
+.jr-hero{position:relative;height:max(100svh,620px);overflow:hidden;background:var(--ink);color:var(--paper)}
+.jr-hero>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:40% 30%}
+.jr-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(8,7,6,.62),rgba(8,7,6,.22) 30%,rgba(8,7,6,.9))}
+.jr-hero>div{position:absolute;z-index:1;left:48px;right:48px;bottom:44px}
+.jr-hero h1{margin:0;font:500 clamp(64px,8.6vw,146px)/.86 var(--serif);letter-spacing:-.04em;text-wrap:balance}
+.jr-hero p{max-width:48ch;margin:24px 0 0;font-size:17px;line-height:1.55;color:rgba(240,235,226,.9)}
+.page-journal .jr-notes{display:block;padding:8px 8px 0}
+.jr-notes .v17-about-curiosity__bento{margin-top:0}
+.jr-notes .v17-about-curiosity__bento h2{margin:0;font:inherit;letter-spacing:0;text-transform:none}
+.jr-notes .v17-about-curiosity__bento strong{max-width:9em}
+.jr-notes .v17-about-curiosity__image img{display:block;width:100%;height:100%;object-fit:cover}
+@media(max-width:820px){
+  .v17-about-page .v17-about-origin.nl-split{display:flex;flex-direction:column;min-height:0;margin:6px;border-radius:22px}
+  .nl-split figure{min-height:0;aspect-ratio:4/3}
+  .v17-about-page .nl-split>div{padding:26px 18px 24px;gap:26px}
+  .v17-about-page .nl-split>div h2{font-size:12.6vw}
+}
+@media(max-width:760px){
+  .jr-hero{height:max(88svh,560px)}.jr-hero>div{left:18px;right:18px;bottom:22px}.jr-hero h1{font-size:15.4vw}.jr-hero p{margin-top:14px;font-size:16px}
+  .page-journal .jr-notes{padding:6px 6px 0}
+  .jr-notes .v17-about-curiosity__bento{height:700px}
+  .jr-notes .v17-about-curiosity__bento strong{font-size:30px;max-width:none}
+}
+.page-journal .jr-notes>div:first-child{padding:0}
+.jr-notes .v17-about-curiosity__bento article::before{background:linear-gradient(rgba(8,7,6,.12),rgba(8,7,6,.34) 40%,rgba(8,7,6,.9))}
