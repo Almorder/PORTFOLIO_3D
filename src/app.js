@@ -344,7 +344,15 @@ if(form){
       if(offerInput) offerInput.value=offer.title;
       if(message&&!message.value.trim()){message.value=offer.message;}
       const subject=form.querySelector('input[name="_subject"]'); if(subject) subject.value=`Nouveau projet : ${offer.title} | nolanarc.com`;
-      if(chip){ chip.textContent=`Offre choisie : ${offer.title}${offer.price?` · ${offer.price}`:''}`; chip.hidden=false; }
+      if(chip){ chip.textContent=`Offre choisie : ${offer.title}${offer.price?` · ${offer.price}`:''}`; chip.hidden=false; form.classList.add('has-offer'); }
+      // « Changer » (téléphone) : l'offre est retirée, les quatre cartes reviennent ; un message personnalisé est gardé.
+      const change=$('[data-offer-change]',form);
+      if(change){ change.hidden=false; change.addEventListener('click',()=>{
+        form.classList.remove('has-offer'); change.hidden=true; if(chip) chip.hidden=true; if(offerInput) offerInput.value='';
+        if(subject) subject.value='Nouveau projet | nolanarc.com';
+        if(message&&message.value===offer.message) message.value='';
+        buttons.find(b=>b.getAttribute('aria-pressed')==='true')?.focus();
+      }); }
       message?.addEventListener('focus',()=>{const end=message.value.length;message.setSelectionRange(end,end);},{once:true});
     }
   }catch{}

@@ -2278,6 +2278,25 @@ body.page-home.has-hero-file{animation:none}
   .reveal-enabled .wedding-wall .wedding-wall__photos li{opacity:1;scale:1;transition:none}
 }
 
+/* Contact : date et lieu, offre déjà choisie. Sur téléphone, le formulaire passe avant Email, Instagram et Appel, et
+   l'offre choisie remplace les quatre cartes (« Changer » les fait revenir). */
+.cx-picked{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cx-change{display:none}
+@media(min-width:721px){.cx-page .cx-form .contact-message textarea{height:120px;min-height:120px}}
+@media(max-width:1024px){.cx-page .cx-composer{grid-template-areas:"intro" "form" "channels"}}
+@media(max-width:720px){
+  .cx-page .cx-composer{padding-top:84px}
+  .cx-page .cx-intro h1{font-size:clamp(38px,10.8vw,52px)}
+  .cx-page .cx-form .cx-when{grid-template-columns:1fr 1fr;gap:7px}
+  .cx-page .cx-form .contact-fields label{min-width:0;padding:12px}
+  .cx-page .cx-form .contact-message textarea{height:148px;min-height:104px}
+  .cx-step+.cx-step{margin-top:12px}
+  .cx-form.has-offer .cx-intents{display:none}
+  .cx-form.has-offer .cx-offer{margin:0;font-size:15px}
+  .cx-form.has-offer .cx-picked{padding:6px 14px;border:1px solid rgba(204,70,12,.45);border-radius:18px;background:linear-gradient(145deg,rgba(240,199,165,.9),rgba(233,119,54,.26))}
+  .cx-form.has-offer .cx-change{display:inline-block;flex:none;min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink);font:500 14px/1 var(--body);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+  .cx-change:focus-visible{outline:2px solid var(--ember);outline-offset:2px;border-radius:6px}
+}
 /* ===== Services (préfixe srv-) : onglets des besoins, un panneau visible, FAQ. Uniquement /services/ ===== */
 .page-fabrica main.srv-page{padding-top:0;background:var(--ink);color:var(--paper);overflow-x:clip}
 .page-srv .site-header.fab-header{color:var(--paper);--fnb-dot:var(--ember-soft)}
