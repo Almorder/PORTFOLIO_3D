@@ -557,7 +557,7 @@ export function servicesPage(){
 
     <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title">
       <h2 id="srv-faq-title">Questions<span class="title-dot">.</span></h2>
-      ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><p>${esc(f.answer)}</p></details>`).join('\n      ')}
+      ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><div class="srv-a"><p>${esc(f.answer)}</p></div></details>`).join('\n      ')}
     </section>
 
     <section class="srv-end"><h2>Une date, une idée&nbsp;? Écrivez-moi.</h2><a class="srv-go" href="/contact/">Demander un devis <span aria-hidden="true">↗</span></a></section>

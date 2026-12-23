@@ -1775,6 +1775,19 @@ $$('[data-faq-section]').forEach(section=>{
   });
 });
 
+// Services, FAQ : même mouvement que les autres FAQ du site (hauteur et opacité, une seule réponse ouverte).
+// Sans JavaScript, ce sont de simples <details> qui s'ouvrent.
+$$('.srv-faq').forEach(section=>{
+  const items=$$('.srv-q',section), timers=new Map(); section.classList.add('is-animated');
+  const close=item=>{ item.classList.remove('is-open'); clearTimeout(timers.get(item)); if(reduced) item.open=false; else timers.set(item,setTimeout(()=>{ item.open=false; },460)); };
+  const open=item=>{ clearTimeout(timers.get(item)); item.open=true; void item.offsetHeight; item.classList.add('is-open'); };
+  items.forEach(item=>{
+    $('summary',item).addEventListener('click',event=>{ event.preventDefault(); const next=!item.classList.contains('is-open'); items.forEach(o=>{ if(o!==item&&o.classList.contains('is-open')) close(o); }); if(next) open(item); else close(item); });
+    // Ouverture par le navigateur (recherche dans la page) : la réponse s'affiche aussi.
+    item.addEventListener('toggle',()=>{ if(item.open&&!item.classList.contains('is-open')) item.classList.add('is-open'); });
+  });
+});
+
 // Line Menu TOC: collapsed rail at rest. It opens on hover/focus and closes a moment after the pointer leaves.
 $$('[data-line-toc]').forEach(toc=>{
   const links=$$('a[data-toc-target]',toc);
