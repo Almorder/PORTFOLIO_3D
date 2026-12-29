@@ -354,6 +354,15 @@ export function homePage(){
 }
 
 // Page Work : le catalogue. Filtres en haut (lien partageable ?categorie=…), toutes les réalisations, puis les tarifs.
+// « Un projet en tête ? » : même bloc de fin sur Work, Services et À propos (titre et textes en HTML sûr, écrits ici).
+const contactCta = (title, text, href, label) => `<section class="wk-cta" id="contact-cta" aria-labelledby="wk-cta-title">
+      <div class="wk-cta__copy motion-reveal"><h2 id="wk-cta-title">${title}</h2><p>${text}</p><a class="wk-cta__alt" href="${href}">${label} <span aria-hidden="true">↗</span></a></div>
+      <nav class="wk-cta__card motion-reveal" aria-label="Choisir le type de projet"><p class="wk-cta__q">Ça concerne quoi&nbsp;?</p>
+        ${[['moment','Mariage / moment','Mariage, demande en mariage'],['brand','Marque','Contenu, direction artistique, stratégie'],['story','Film / récit','Film de marque, court métrage']].map(([intent,t,x])=>`<a href="/contact/?intent=${intent}"><strong>${esc(t)}</strong><small>${esc(x)}</small><b aria-hidden="true">↗</b></a>`).join('')}
+        <a class="is-alt" href="/contact/"><strong>Autre</strong><small>Une idée à cadrer</small><b aria-hidden="true">↗</b></a>
+      </nav>
+    </section>`;
+
 export function workPage(){
   const listed = catalogItems.filter(it=>it.kind!=='photo').map((it,i)=>({ '@type':'ListItem', position:i+1, name:it.title,
     url: it.kind==='social' ? (it.post.source==='file' ? `${site.domain}/work/` : igUrl(it.post.id)) : !it.href ? `${site.domain}/work/` : /^https?:/.test(it.href) ? it.href : `${site.domain}${it.href}` }));
@@ -412,13 +421,7 @@ export function workPage(){
       <header class="fab-section-heading motion-reveal"><div><h2>Avis.</h2></div><p>Ce qu’ils ont apprécié chez moi.</p></header>
       ${morphTestimonials(testimonials)}
     </section>
-    <section class="wk-cta" id="contact-cta" aria-labelledby="wk-cta-title">
-      <div class="wk-cta__copy motion-reveal"><h2 id="wk-cta-title">Un projet <em>en tête&nbsp;?</em></h2><p>Une idée, une date ou un problème à résoudre suffisent. ${esc(site.responseTime)}.</p><a class="wk-cta__alt" href="/services/">Voir les services <span aria-hidden="true">↗</span></a></div>
-      <nav class="wk-cta__card motion-reveal" aria-label="Choisir le type de projet"><p class="wk-cta__q">Ça concerne quoi&nbsp;?</p>
-        ${[['moment','Mariage / moment','Mariage, demande en mariage'],['brand','Marque','Contenu, direction artistique, stratégie'],['story','Film / récit','Film de marque, court métrage']].map(([intent,t,x])=>`<a href="/contact/?intent=${intent}"><strong>${esc(t)}</strong><small>${esc(x)}</small><b aria-hidden="true">↗</b></a>`).join('')}
-        <a class="is-alt" href="/contact/"><strong>Autre</strong><small>Une idée à cadrer</small><b aria-hidden="true">↗</b></a>
-      </nav>
-    </section>
+    ${contactCta('Un projet <em>en tête&nbsp;?</em>',`Une idée, une date ou un problème à résoudre suffisent. ${esc(site.responseTime)}.`,'/services/','Voir les services')}
   </main>` + footer();
 }
 
@@ -523,7 +526,6 @@ const svReels = () => {
 const svQuote = name => { const t=testimonials.find(x=>x.name===name); return t ? `<figure class="srv-quote"><blockquote>« ${esc(t.quote)} »</blockquote><figcaption>${esc([t.name,t.role].filter(Boolean).join(' · '))}</figcaption></figure>` : ''; };
 // Livraison : délai maximal annoncé par Nolan pour les prestations livrées.
 const svFacts = list => `<ul class="srv-facts">${list.map(t=>`<li>${esc(t)}</li>`).join('')}</ul><dl class="srv-delay"><dt>Livraison</dt><dd>1 mois et demi max</dd></dl>`;
-const svAction = (o, more='') => `<div class="srv-act">${svGo(o)}${more}</div><p class="srv-reply">${esc(site.responseTime)}</p>`;
 const svBig = o => `<p class="srv-price">${o.from?'<small>dès</small> ':''}${esc(o.price)}</p>`;
 const svChapter = (o, name) => `data-srv-chapter data-name="${esc(name)}" data-price="${esc(svPrice(o))}" data-href="${esc(pricingHref(o))}"`;
 const svMore = (href, label) => `<a class="srv-more" href="${esc(href)}">${esc(label)} <span aria-hidden="true">↗</span></a>`;
@@ -532,56 +534,44 @@ export function servicesPage(){
   const faqs=site.faqs.services, wed=svOffer('mariage'), ask=svOffer('demande'), content=svOffer('contenu');
   const teaser=films.find(f=>/mariage/.test(f.slug)), ring=svMoment(), reels=svReels();
   // Ouverture : une image par chapitre. Sans contenu publié, la liste des prix suffit.
-  const doors=[svPhoto('944fffcc'),svPhoto('295cd014'),svReel(svPost('DXb1EngoSjI'))||reels[0]];
+  const doors=[svPhoto('944fffcc'),svPhoto('295cd014'),svReel(svPost('DXb1EngoSjI'))||reels[0]], pictured=doors.every(Boolean);
   const index=[['mariage','Mariage',wed],['demande-en-mariage','Demande en mariage',ask],['realisation','Restaurants et marques',content]];
-  const also=[['offre-film','Film de marque, court métrage',svOffer('film')],['direction-artistique','Direction artistique',svOffer('direction')],['strategie-de-marque','Stratégie de marque',svOffer('strategie')]];
+  const chapter=({id,cls='',offer,name,kind,title,line,media,quote='',facts,inner=''})=>`<section class="srv-ch${cls}" id="${id}" ${svChapter(offer,name)}>
+        ${media}
+        <div class="srv-txt"${inner}><div><p class="srv-kind">${kind}</p><h2>${title}</h2><p class="srv-line">${esc(line)}</p></div>${quote}<div class="srv-offer">${svFacts(facts)}<div class="srv-foot">${svBig(offer)}${svGo(offer)}</div><p class="srv-reply">${esc(site.responseTime)}</p></div></div>
+      </section>`;
+  const tile=(id,cls,name,text,o,img='')=>`<article class="srv-tile${cls}" id="${id}">${img}<h3>${esc(name)}</h3><p>${esc(text)}</p><div class="srv-foot"><strong>${esc(svPrice(o))}</strong>${svGo(o,' srv-go--quiet')}</div></article>`;
   return head({title:'Vidéaste mariage et film de marque : tarifs | Nolan Arc',description:'Nolan Ribeiro, vidéaste : film de mariage dès 1 500 €, demande dès 250 €, contenu et direction artistique dès 200 €, stratégie de marque à 89 € / h.',path:'/services/',extraSchema:faqSchema(faqs,'/services/'),bodyClass:'page-services page-fabrica page-v16 page-srv'}) + header('/services/') + `<main id="main-content" class="srv-page">
-    <header class="srv-head${doors.every(Boolean)?' srv-head--doors':''}">
+    <header class="srv-head${pictured?' srv-head--doors':''}">
       <h1>Services<span class="title-dot">.</span></h1>
-      <ul class="srv-index">${index.map(([id,name,o],i)=>`<li><a href="#${id}">${doors.every(Boolean)?`<img src="${esc(doors[i].src)}"${doors[i].srcset?` srcset="${esc(doors[i].srcset)}" sizes="(max-width: 760px) 100vw, 33vw"`:''} alt="" decoding="async">`:''}<strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
+      <ul class="srv-index">${index.map(([id,name,o],i)=>`<li><a href="#${id}">${pictured?`<img src="${esc(doors[i].src)}"${doors[i].srcset?` srcset="${esc(doors[i].srcset)}" sizes="(max-width: 760px) 100vw, 33vw"`:''} alt="" decoding="async">`:''}<strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span></a></li>`).join('')}</ul>
     </header>
 
     <div data-srv>
-      <section class="srv-ch srv-ch--wedding" id="mariage" ${svChapter(wed,wed.title)}>
-        <div class="srv-film"><img src="/assets/video/services-mariage-hd.webp" width="1920" height="1080" alt="Extrait du teaser de mariage de Nawel et Yanis" fetchpriority="high"><video data-cat-loop data-src="/assets/video/services-mariage-hd.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video><h2>Un jour qui ne se rejoue pas.</h2></div>
-        <div class="srv-ch__grid">
-          <div><p class="srv-line">${esc(wed.text)}</p></div>
-          <div class="srv-ch__offer">${svBig(wed)}${svFacts([pricingDetails.mariage.includes[0],...pricingDetails.mariage.deliverables])}${svAction(wed, teaser?svMore(`/films/${teaser.slug}/`,'Voir le teaser en entier'):catalogCount('mariage')?svMore(catalogHref('mariage'),'Voir les réalisations'):'')}</div>
-          ${svQuote('Nawel & Yanis')}
+      ${chapter({id:'mariage',offer:wed,name:wed.title,kind:'Mariage',title:'Un jour qui ne se rejoue pas.',line:wed.text,quote:svQuote('Nawel & Yanis'),facts:[pricingDetails.mariage.includes[0],...pricingDetails.mariage.deliverables],
+        media:`<div class="srv-media"><img src="/assets/video/services-mariage-hd.webp" width="1920" height="1080" alt="Extrait du teaser de mariage de Nawel et Yanis"><video data-cat-loop data-src="/assets/video/services-mariage-hd.mp4" muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video>${teaser?svMore(`/films/${teaser.slug}/`,'Voir le teaser'):catalogCount('mariage')?svMore(catalogHref('mariage'),'Voir les réalisations'):''}</div>`})}
+      ${chapter({id:'demande-en-mariage',cls:` srv-ch--paper${ring?'':' srv-ch--text'}`,offer:ask,name:ask.title,kind:'Demande en mariage',title:'La question ne se pose qu’une fois.',line:weddingOffers.demande.note,quote:svQuote('Pantelis & Maria'),facts:['Vidéo, photo, ou les deux'],
+        media:ring?`<div class="srv-media">${svImg(ring,'(max-width: 900px) 100vw, 50vw')}</div>`:''})}
+      ${chapter({id:'realisation',cls:reels.length?' srv-ch--reels':' srv-ch--text',offer:content,name:'Restaurants et marques',kind:'Restaurants et marques',title:'On vous voit d’abord sur un téléphone.',line:'Je tourne et je monte votre réel de A à Z, jusqu’à la publication.',facts:pricingDetails.contenu.varies,inner:' id="offre-contenu"',
+        media:reels.length?`<div class="srv-reels"><div>${reels.map(t=>svImg(t,'(max-width: 900px) 33vw, 20vw')).join('')}</div>${catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):''}</div>`:''})}
+      <section class="srv-also" aria-labelledby="srv-also-title">
+        <h2 id="srv-also-title">Je fais aussi<span class="title-dot">.</span></h2>
+        <div class="srv-tiles">
+          ${tile('offre-film',' srv-tile--big','Film de marque, court métrage','On cadre l’idée ensemble, puis je vous fais un devis.',svOffer('film'),`<img src="${esc(bolPoster)}" alt="${esc(`${bol.title}, image de la vidéo`)}" width="1280" height="720" loading="lazy" decoding="async">`)}
+          ${tile('direction-artistique','','Direction artistique','Créer, corriger ou harmoniser votre image.',svOffer('direction'),'<img src="/assets/work/plan-lac.webp" alt="Un lac au petit matin, de la série Fragments d’ailleurs" width="1500" height="1000" loading="lazy" decoding="async">')}
+          ${tile('strategie-de-marque',' srv-tile--ember','Stratégie de marque','Une heure pour auditer, prioriser et décider.',svOffer('strategie'))}
         </div>
+        <p class="srv-reply">${esc(site.responseTime)}</p>
+        <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p>
       </section>
-
-      <div class="srv-paper">
-        <section class="srv-ch${ring?' srv-ch--wide':' srv-ch--text'}" id="demande-en-mariage" ${svChapter(ask,ask.title)}>
-          ${ring?`<div class="srv-pano">${svImg(ring,'100vw')}</div>`:''}
-          <div class="srv-ch__grid">
-            <div><p class="srv-kind">Demande en mariage</p><h2>La question ne se pose qu’une fois.</h2><p class="srv-line">${esc(weddingOffers.demande.note)}</p></div>
-            <div class="srv-ch__offer">${svBig(ask)}${svFacts(['Vidéo, photo, ou les deux'])}${svAction(ask)}</div>
-            ${svQuote('Pantelis & Maria')}
-          </div>
-        </section>
-        <section class="srv-ch${reels.length?' srv-ch--wide':' srv-ch--text'}" id="realisation" ${svChapter(content,'Restaurants et marques')}>
-          ${reels.length?`<div class="srv-reels">${reels.map(t=>svImg(t,'33vw')).join('')}</div>`:''}
-          <div class="srv-ch__grid" id="offre-contenu">
-            <div><p class="srv-kind">Contenu pour restaurants et marques</p><h2>Donner envie de pousser la porte.</h2><p class="srv-line">${esc(pricingDetails.contenu.includes[0])}.</p></div>
-            <div class="srv-ch__offer">${svBig(content)}${svFacts(pricingDetails.contenu.varies)}${svAction(content, catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):'')}</div>
-          </div>
-        </section>
-        <section class="srv-also" aria-labelledby="srv-also-title">
-          <h2 id="srv-also-title">Je fais aussi</h2>
-          <div><ul class="srv-offers">${also.map(([id,name,o])=>`<li id="${id}"><strong>${esc(name)}</strong><span>${esc(svPrice(o))}</span>${svGo(o,' srv-go--quiet')}</li>`).join('')}</ul>
-          <p class="srv-reply">${esc(site.responseTime)}</p>
-          <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p></div>
-        </section>
-      </div>
     </div>
 
     <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title">
-      <h2 id="srv-faq-title">Questions<span class="title-dot">.</span></h2>
+      <div><h2 id="srv-faq-title">FAQ<span class="title-dot">.</span></h2><p>Au cas où une question vous passe par la tête.</p></div>
       ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><div class="srv-a"><p>${esc(f.answer)}</p></div></details>`).join('\n      ')}
     </section>
 
-    <section class="srv-end"><h2>Une date, une idée&nbsp;? Écrivez-moi.</h2><a class="srv-go" href="/contact/">Demander un devis <span aria-hidden="true">↗</span></a></section>
+    ${contactCta('Une date, une idée&nbsp;? <em>Écrivez-moi.</em>',`Une idée, une date ou un problème à résoudre suffisent. ${esc(site.responseTime)}.`,'/work/','Voir le Work')}
 
     <div class="srv-bar" data-srv-bar hidden>
       <p><small data-srv-bar-name>${esc(wed.title)}</small><span data-srv-bar-price>${esc(svPrice(wed))}</span></p>
@@ -597,33 +587,35 @@ const aboutImage = it => { if(!it) return null;
   const m=it.image; return m?.width ? { src:m.image, srcset:m.srcset||'', w:m.width, h:m.height, alt:m.alt } : null; };
 const aboutFigure = (it, cls, sizes) => { const m=aboutImage(it); return m ? `<figure class="${cls}"><img src="${esc(m.src)}"${m.srcset?` srcset="${esc(m.srcset)}" sizes="${sizes}"`:''} alt="${esc(m.alt)}" width="${m.w}" height="${m.h}" loading="lazy" decoding="async"></figure>` : ''; };
 export function aboutPage(){
-  const wide = catalogItems.find(it=>it.kind==='project'&&it.image?.width/it.image?.height>=1.5&&it.cats.includes('mariage'));
-  const mirror = catalogItems.find(it=>it.kind==='photo'&&it.ph.series==='Portrait'&&!it.cats.includes('mariage')&&/^cdd9141b/.test(it.ph.id||'')) || catalogItems.find(it=>it.kind==='photo'&&!it.cats.includes('mariage'));
-  // Quatre univers différents : un mariage, puis des vidéos de marque et de sport. Un titre retiré de l'admin est remplacé par le suivant.
-  const verticals = catalogItems.filter(it=>it!==mirror&&it!==wide&&it.kind!=='project'&&aboutImage(it));
-  const worlds = [];
-  for(const want of [it=>it.kind==='photo'&&it.cats.includes('mariage'), it=>it.title==='Polestar 3', it=>it.title==='Boxing Reel', it=>it.title==='Mint Jersey']){ const hit=verticals.find(it=>!worlds.includes(it)&&want(it))||verticals.find(it=>!worlds.includes(it)&&it.kind==='social'); if(hit) worlds.push(hit); }
+  // Photos du catalogue : une place attend une réalisation précise ; retirée de l'admin, une autre du même type la remplace.
+  const shots = catalogItems.filter(it=>it.kind!=='project'&&aboutImage(it)), used = [];
+  const shot = want => { const free=shots.filter(it=>!used.includes(it)), hit=free.find(want)||free.find(it=>it.kind==='social'); if(hit) used.push(hit); return hit; };
+  const couple = shot(it=>it.kind==='photo'&&it.cats.includes('mariage')), car = shot(it=>it.title==='Polestar 3'), boxer = shot(it=>it.title==='Boxing Reel'), jersey = shot(it=>it.title==='Mint Jersey');
+  const step = (fig,title,text) => `<li>${fig}<h3>${title}</h3><p>${text}</p></li>`;
   return head({title:'À propos de Nolan Ribeiro, vidéaste et photographe | Nolan Arc',description:'Nolan Ribeiro, vidéaste, photographe, réalisateur et directeur artistique derrière Nolan Arc : parcours, pratique de la vidéo depuis 2022 et manière de travailler.',path:'/a-propos/',extraSchema:[{ '@type':'AboutPage', '@id':`${site.domain}/a-propos/#about`, url:`${site.domain}/a-propos/`, mainEntity:{ '@id':`${site.domain}/#nolan` } }],bodyClass:'page-about page-fabrica page-v17'}) + header('/a-propos/') + `<main id="main-content" class="v17-about-page">
     <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light>
       <figure class="v17-about-portrait"><img src="/assets/nolan-portrait.jpg" alt="Portrait de Nolan Ribeiro" width="1023" height="1537" fetchpriority="high" data-nolan-portrait><canvas aria-hidden="true"></canvas></figure>
       <h1>Je m’appelle Nolan.</h1>
-      <div class="nl-hero__foot"><p>Nolan Ribeiro, vidéaste, photographe et réalisateur. Nolan Arc, c’est le nom avec lequel je signe mes images.</p><div class="nl-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
+      <div class="nl-hero__foot"><p>Vidéaste, photographe, réalisateur</p><div class="nl-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
     </section>
 
-    <section class="v17-about-origin nl-split motion-reveal"><figure><img src="/assets/work/plan-marche-s.webp" srcset="/assets/work/plan-marche-s.webp 1000w, /assets/work/plan-marche.webp 1920w" sizes="(max-width: 820px) 100vw, 60vw" alt="Les mariés marchent sur les pavés, la traîne de la robe derrière eux" width="1000" height="563" loading="lazy" decoding="async"></figure><div><h2>J’ai commencé en 2022. Je n’ai plus lâché la caméra.</h2><p>Plus de cinquante vidéos plus tard, je sais qu’un tournage ne se passe jamais exactement comme prévu. Alors je prépare tout, je m’adapte sur place, et je garde toujours de quoi raconter l’histoire au montage.</p></div></section>
+    <section class="v17-about-origin motion-reveal"><h2>Pourquoi <em>Nolan Arc&nbsp;?</em></h2><div><p>Je m’appelle Nolan Ribeiro. «&nbsp;Arc&nbsp;», c’est parce qu’une vie, c’est comme une série&nbsp;: il y a plusieurs chapitres, des bons et des moins bons. Dans une série, on appelle ça des arcs.</p><p>On ne choisit pas toujours ce qui nous arrive. Par contre, on peut faire avec, et faire ce qu’il faut pour avancer. C’est comme ça que je vis, et c’est comme ça que je travaille.</p></div></section>
 
-    <section class="v17-about-turn cam-a" data-camera="autour" data-back="/assets/work/cam-autour-fond.webp" data-front="/assets/work/cam-autour-sujet.webp"><div class="cam-a__v"><img src="/assets/work/cam-autour.webp" alt="Les mariés front contre front devant les arches de pierre du château" width="1920" height="1080" loading="lazy" decoding="async"><canvas aria-hidden="true"></canvas><h2>À force de filmer, j’ai commencé à regarder ce qu’il y avait autour.</h2></div><div class="cam-a__t"><p>Un beau plan peut tomber à plat, car la couleur, la musique ou les mots racontent autre chose. Quand on s’en rend compte, on ne voit plus que ça.</p><p>C’est comme ça que je suis venu à la direction artistique, puis à la stratégie de marque. J’avais envie que tout aille dans le même sens, de la première idée à la dernière image.</p></div></section>
+    <div class="v17-about-turn">
+      <article class="ab-tile ab-tile--wide motion-reveal"><img src="/assets/work/plan-marche-s.webp" srcset="/assets/work/plan-marche-s.webp 1000w, /assets/work/plan-marche.webp 1920w" sizes="100vw" alt="Les mariés marchent sur les pavés, la traîne de la robe derrière eux" width="1000" height="563" loading="lazy" decoding="async"><h2>Je filme depuis 2022.</h2><p>Depuis, j’ai fait plus de cinquante vidéos&nbsp;: des mariages, des demandes en mariage, et des vidéos pour des marques.</p></article>
+      <article class="ab-tile motion-reveal"><img src="/assets/work/cam-autour.webp" alt="Les mariés front contre front devant les arches de pierre du château" width="1920" height="1080" loading="lazy" decoding="async"><h2>Restez comme vous êtes.</h2><p>Pas besoin de savoir poser devant une caméra. Je vous guide si vous en avez besoin, et je filme ce qui se passe vraiment.</p></article>
+      <article class="ab-tile v17-about-lenses motion-reveal">${aboutFigure(car,'ab-tile__fig','(max-width: 760px) 100vw, 50vw')}<h2>J’aide aussi les marques.</h2><p>Une marque, c’est comme une personne&nbsp;: elle a un style. J’aide à choisir les couleurs, les photos et les mots pour que tout aille ensemble. On appelle ça la direction artistique.</p></article>
+    </div>
 
-    <section class="v17-about-lenses cam-b" data-camera="angles" data-back="/assets/work/cam-miroir-fond.webp" data-front="/assets/work/cam-miroir-sujet.webp"><div class="cam-b__v"><img src="/assets/work/cam-miroir.webp" alt="Un homme en costume de dos, son reflet dans un grand miroir" width="1080" height="1350" loading="lazy" decoding="async"><canvas aria-hidden="true"></canvas></div><div class="cam-b__t"><header><h2>Trois angles.<br>La même personne.</h2><p>Réalisateur, directeur artistique, stratège. Sur le papier, ça fait trois métiers. Dans ma tête, c’est une seule façon de regarder.</p></header><div>
-      <article class="is-open"><h3><button type="button" aria-expanded="true" aria-controls="angle-1">Construire</button></h3><p id="angle-1">Quand j’ai une idée, j’ai besoin de la voir exister. Le terrain impose ses limites, et c’est souvent là que le bon plan apparaît.</p></article>
-      <article><h3><button type="button" aria-expanded="false" aria-controls="angle-2">Relier</button></h3><p id="angle-2">Une couleur qui jure, un mot qui sonne faux : je le vois tout de suite. Et je n’arrive pas à laisser passer.</p></article>
-      <article><h3><button type="button" aria-expanded="false" aria-controls="angle-3">Décider</button></h3><p id="angle-3">Quand je sais où on va, j’avance. Je préfère essayer puis corriger, plutôt que d’en parler pendant des semaines.</p></article>
-    </div></div></section>
-
-    <section class="v17-about-curiosity motion-reveal"><div><span class="fab-dot-label">Curieux par nature</span><h2>Un mariage, une voiture, un ring de boxe. J’aime changer d’univers.</h2></div><div class="v17-about-curiosity__bento" data-curiosity><article class="is-open">${aboutFigure(worlds[0],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="true" aria-controls="curieux-1"><strong>Je creuse vite.</strong></button><p id="curieux-1">Avant de sortir la caméra, je veux comprendre les gens et ce qui compte pour eux. On ne filme bien que ce qu’on a pris le temps de regarder.</p></article><article>${aboutFigure(worlds[1],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-2"><strong>Je change d’échelle.</strong></button><p id="curieux-2">Le reflet sur une portière, puis l’image de la marque entière. L’un ne tient pas sans l’autre.</p></article><article>${aboutFigure(worlds[2],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-3"><strong>Je reste concret.</strong></button><p id="curieux-3">Une idée me plaît vraiment quand je sais comment la tourner et où elle sera vue. Avant ça, ce n’est qu’une envie.</p></article><article>${aboutFigure(worlds[3],'v17-about-curiosity__image','(max-width: 900px) 100vw, 50vw')}<button type="button" aria-expanded="false" aria-controls="curieux-4"><strong>Je m’adapte sans lisser.</strong></button><p id="curieux-4">Votre histoire n’appartient qu’à vous. Je cherche ce qu’elle a de particulier, et je pars de là.</p></article></div></section>
+    <section class="v17-about-curiosity ab-steps" aria-labelledby="ab-steps-title"><h2 id="ab-steps-title">Comment ça se passe <em>avec moi&nbsp;?</em></h2><ol tabindex="0" aria-label="Les quatre étapes">
+      ${step(aboutFigure(couple,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'On parle d’abord.','Vous me racontez ce que vous voulez. Je pose des questions jusqu’à bien comprendre.')}
+      ${step('<figure class="ab-steps__fig"><img src="/assets/work/cam-miroir.webp" alt="Un homme en costume de dos, son reflet dans un grand miroir" width="1080" height="1350" loading="lazy" decoding="async"></figure>','Je prépare tout.','Le lieu, la lumière, le matériel. Le jour du tournage, si quelque chose change, je sais quoi faire.')}
+      ${step(aboutFigure(boxer,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'Je filme.','Vous profitez du moment. Moi, je m’occupe des images.')}
+      ${step(aboutFigure(jersey,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'Je vous envoie la vidéo.','Je choisis les meilleurs passages, je les assemble et j’ajoute la musique. Vous la recevez en 1 mois et demi maximum.')}
+    </ol></section>
 
     ${testimonials[0]?`<section class="v17-about-proof motion-reveal${testimonials[0].image?' has-photo':''}">${testimonials[0].image?`<img src="${esc(testimonials[0].image.src)}" alt="" width="${testimonials[0].image.width}" height="${testimonials[0].image.height}" loading="lazy" decoding="async">`:''}<small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
-    <section class="fab-contact-band fab-contact-band--ember motion-reveal"><div><small>La suite dépend de ce que vous cherchez</small><h2>Regarder ou parler.</h2></div><p>Mes images parlent mieux que moi. Prenez le temps de les regarder, et si l’une d’elles vous touche, écrivez-moi.</p><div class="fab-contact-band__actions"><a href="/work/">Voir le Work <span>↗</span></a><a href="/services/">Voir les Services <span>↗</span></a><a href="/contact/">Parler du projet <span>↗</span></a></div></section>
+    ${contactCta('Un projet <em>en tête&nbsp;?</em>',`Écrivez-moi, même si votre idée n’est pas encore claire. ${esc(site.responseTime)}.`,'/work/','Voir le Work')}
   </main>` + footer();
 }
 
