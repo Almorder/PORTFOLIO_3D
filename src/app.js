@@ -1525,15 +1525,14 @@ if('IntersectionObserver' in window && !reduced){
   revealTargets.forEach(el=>io.observe(el));
 }
 
-// Services et À propos : chaque section arrive en montant, puis ses éléments (sélecteurs dans data-in) l'un après l'autre.
-// Les classes sont posées ici, donc rien n'est caché sans JavaScript, et retirées une fois l'arrivée finie.
+// Arrivée des sections : data-in fait monter la section puis ses éléments (sélecteurs) l'un après l'autre. Les classes sont
+// posées ici, donc rien n'est caché sans JavaScript, et retirées une fois l'arrivée finie.
 if('IntersectionObserver' in window && !reduced){
-  const io=new IntersectionObserver(entries=>entries.forEach(({isIntersecting,target})=>{
-    if(!isIntersecting) return;
-    io.unobserve(target); target.classList.add('is-in');
-    setTimeout(()=>{ target.classList.remove('in-wait','is-in'); $$('.in-item',target).forEach(x=>x.classList.remove('in-item')); },2600);
+  const io=new IntersectionObserver(entries=>entries.filter(e=>e.isIntersecting).forEach(({target})=>{
+    io.unobserve(target); target.classList.add('in-go');
+    setTimeout(()=>{ target.classList.remove('in-wait','in-go'); $$('.in-item',target).forEach(x=>x.classList.remove('in-item')); },2600);
   }),{rootMargin:'0px 0px -14% 0px'});
-  $$('[data-in]').forEach(el=>{ $$(el.dataset.in,el).forEach((x,i)=>{ x.classList.add('in-item'); x.style.setProperty('--n',i); }); el.classList.add('in-wait'); io.observe(el); });
+  $$('[data-in]').forEach(el=>{ if(el.dataset.in) $$(el.dataset.in,el).forEach((x,i)=>{ x.classList.add('in-item'); x.style.setProperty('--n',i); }); el.classList.add('in-wait'); io.observe(el); });
 }
 
 // Animated Stats Pro: independent implementation of the public behaviour: scroll trigger,
@@ -1909,12 +1908,12 @@ if(srv){
   }
 }
 
-// À propos : un vrai éclairage. Le relief du portrait (nolan-relief.webp : orientation des surfaces et contour, calculés
-// une fois depuis la photo) permet à la lumière de tourner autour du visage ; la photo elle-même ne bouge jamais.
-// La lueur reste derrière lui. Sans WebGL ou sans relief, le portrait fixe reste affiché, fondu dans le noir.
+// À propos : un projecteur de scène. Il est accroché en haut, là où se trouve la vraie lampe de la photo, et se tourne vers
+// la souris ou le doigt. Il éclaire la photo sans jamais la redessiner : mêmes ombres, même visage, plus ou moins de lumière.
+// nolan-contour.webp (silhouette) sert seulement à garder le faisceau derrière lui. Sans WebGL, le portrait fixe reste affiché.
 const light=$('[data-nolan-light]');
 if(light){
-  const img=$('img',light), canvas=$('canvas',light), relief=new Image();
+  const img=$('img',light), canvas=$('canvas',light), contour=new Image();
   const start=()=>{
     const gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'});
     if(!gl) return;
@@ -1925,22 +1924,17 @@ float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
 void main(){
   float w=r.x/r.y;vec2 q=vec2((u.x-.5)*w,u.y),uv=vec2(q.x/ar+.5,u.y),L=vec2((l.x-.5)*w,l.y);
   vec2 k=clamp(uv,0.,1.);vec3 ph=pow(texture2D(F,k).rgb,vec3(2.2)),n=texture2D(N,k).rgb;
-  float inside=step(0.,uv.x)*step(uv.x,1.);
-  float edge=inside*smoothstep(0.,.16,uv.x)*smoothstep(1.,.84,uv.x)*smoothstep(0.,.3,uv.y);
-  float body=smoothstep(.47,.62,n.b)*edge,near=smoothstep(0.,.42,n.b);
-  vec3 nor=vec3(n.rg*2.-1.,0.);nor.z=sqrt(max(.02,1.-dot(nor.xy,nor.xy)));
-  vec3 d=vec3(L-q,.23);float len=length(d);d/=len;
-  float fall=1./(1.+len*len*2.6),dif=max(0.,(dot(nor,d)+.05)/1.05);dif=mix(.3,dif*mix(.4,1.,dif),body);
-  float lum=dot(ph,vec3(.3,.6,.1));
-  vec3 warm=vec3(1.,.8,.6),c=ph*(vec3(.15,.145,.16)+warm*dif*fall*7.4);
-  float grz=pow(1.-nor.z,2.),tow=max(0.,dot(normalize(nor.xy+1e-4),normalize(L-q+1e-4)));
-  c+=vec3(1.,.5,.22)*grz*tow*fall*(.035+lum*2.2)*body;
-  vec3 hv=normalize(d+vec3(0.,0.,1.));c+=warm*pow(max(0.,dot(nor,hv)),34.)*fall*(lum*.9+.004)*.8*body;
-  c*=edge*mix(.1,1.,near);
-  float g=dot(q-L,q-L);
-  vec3 glow=vec3(.2,.078,.03)*exp(-g*15.)*.3+vec3(.085,.02,.007)*exp(-g*2.6)*.2;
-  c+=glow*(1.-body)*smoothstep(0.,.3,u.y);
-  c*=on;c=1.-exp(-c*1.5);c=pow(c,vec3(1./2.2));
+  float edge=step(0.,uv.x)*step(uv.x,1.)*smoothstep(0.,.16,uv.x)*smoothstep(1.,.84,uv.x)*smoothstep(0.,.3,uv.y);
+  float body=smoothstep(.45,.6,n.b)*edge,near=smoothstep(0.,.42,n.b);
+  vec2 S=vec2(.1*ar,1.16),ax=normalize(L-S),v=q-S;
+  float along=dot(v,ax),off=abs(v.x*ax.y-v.y*ax.x),wide=.07+max(along,0.)*.34;
+  float beam=exp(-pow(off/wide,2.)*1.5)*smoothstep(0.,.12,along);
+  vec2 k2=(q-L)/vec2(.34,.42);float pool=exp(-dot(k2,k2));
+  float lit=beam*mix(.62,1.,pool);
+  vec3 c=ph*(.26+vec3(1.,.95,.88)*lit*1.75)*edge*mix(.12,1.,near);
+  float haze=exp(-pow(off/(wide*.72),2.)*1.7)*smoothstep(0.,.1,along)*exp(-along*1.9);
+  c+=vec3(1.,.84,.68)*haze*.075*(1.-body);
+  c*=on*smoothstep(0.,.14,q.y);c=c*(1.+c*.12)/(1.+c*.42);c=pow(c,vec3(1./2.2));
   c+=(h(gl_FragCoord.xy+fract(t)*61.)-.5)*.02;
   gl_FragColor=vec4(max(c,vec3(.018,.014,.011)),1.);
 }`]]){
@@ -1953,16 +1947,16 @@ void main(){
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const at=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
-    [['F',img],['N',relief]].forEach(([name,source],i)=>{
+    [['F',img],['N',contour]].forEach(([name,source],i)=>{
       gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
       gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,source);
       for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
       gl.uniform1i(gl.getUniformLocation(prog,name),i);
     });
     const u=Object.fromEntries(['r','l','t','on','ar'].map(n=>[n,gl.getUniformLocation(prog,n)]));
-    // Au repos, la lumière passe lentement d'un côté à l'autre du visage ; à l'arrivée, elle descend et s'allume.
-    const rest=t=>reduced?[.4,.78]:[.5+Math.sin(t*.42)*.17,.74+Math.sin(t*.31+1)*.07];
-    let x=.42,y=1.15,tx=null,ty=0,on=reduced?1:0,last=0,raf=0,seen=false,lost=false;
+    // Au repos, le projecteur reste sur lui en bougeant à peine ; à l'arrivée, il s'allume et vient le chercher.
+    const rest=t=>reduced?[.5,.6]:[.5+Math.sin(t*.4)*.045,.58+Math.sin(t*.27+1)*.03];
+    let x=.3,y=.5,tx=null,ty=0,on=reduced?1:0,last=0,raf=0,seen=false,lost=false;
     const draw=now=>{
       raf=0; if(lost) return;
       const dt=Math.min(.05,(now-last)/1000||0), t=now/1000, follow=1-Math.exp(-dt*(tx===null?1.7:5.5)); last=now;
@@ -1978,7 +1972,7 @@ void main(){
     const go=()=>{ if(!raf) raf=requestAnimationFrame(draw); };
     if(!reduced){
       // La lumière suit la souris partout sur la page (menu compris), et le doigt même pendant le défilement.
-      const aim=(cx,cy)=>{ const b=canvas.getBoundingClientRect(); tx=Math.max(0,Math.min(1,(cx-b.left)/b.width)); ty=Math.max(0,Math.min(1,1-(cy-b.top)/b.height)); };
+      const aim=(cx,cy)=>{ const b=canvas.getBoundingClientRect(); tx=Math.max(0,Math.min(1,(cx-b.left)/b.width)); ty=Math.max(.08,Math.min(.82,1-(cy-b.top)/b.height)); };
       addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') aim(e.clientX,e.clientY); },{passive:true});
       for(const n of ['touchstart','touchmove']) addEventListener(n,e=>aim(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
       addEventListener('touchend',()=>{ tx=null; },{passive:true});
@@ -1988,8 +1982,8 @@ void main(){
     new IntersectionObserver(([e])=>{ seen=e.isIntersecting; if(seen){ last=performance.now(); go(); } }).observe(light);
     addEventListener('resize',go,{passive:true});
   };
-  relief.src=light.dataset.relief;
-  Promise.all([img.decode(),relief.decode()]).then(start).catch(()=>{});
+  contour.src=light.dataset.contour;
+  Promise.all([img.decode(),contour.decode()]).then(start).catch(()=>{});
 }
 
 startLoops();

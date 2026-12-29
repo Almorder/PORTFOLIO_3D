@@ -2915,14 +2915,44 @@ html:not(.no-js) .v17-about-curiosity__bento article:not(.is-open) p{display:non
 .in-wait,.in-wait .in-item{opacity:0}
 .in-wait{transform:translateY(64px)}.in-wait .in-item{transform:translateY(38px)}
 .in-wait .srv-media>img,.in-wait .srv-media>video,.in-wait>img,.in-wait>figure>img,.in-wait .srv-tile>img,.in-wait .srv-reels img{transform:scale(1.14)}
-.in-wait.is-in,.in-wait.is-in .in-item{opacity:1;transform:none;transition:opacity .9s cubic-bezier(.16,1,.3,1),transform 1.2s cubic-bezier(.16,1,.3,1)}
-.in-wait.is-in .in-item{transition-delay:calc(140ms + var(--n,0)*85ms)}
-.in-wait.is-in .srv-media>img,.in-wait.is-in .srv-media>video,.in-wait.is-in>img,.in-wait.is-in>figure>img,.in-wait.is-in .srv-tile>img,.in-wait.is-in .srv-reels img{transform:none;transition:transform 1.9s cubic-bezier(.16,1,.3,1),opacity .5s ease}
+.in-wait.in-go,.in-wait.in-go .in-item{opacity:1;transform:none;transition:opacity .9s cubic-bezier(.16,1,.3,1),transform 1.2s cubic-bezier(.16,1,.3,1)}
+.in-wait.in-go .in-item{transition-delay:calc(140ms + var(--n,0)*85ms)}
+.in-wait.in-go .srv-media>img,.in-wait.in-go .srv-media>video,.in-wait.in-go>img,.in-wait.in-go>figure>img,.in-wait.in-go .srv-tile>img,.in-wait.in-go .srv-reels img{transform:none;transition:transform 1.9s cubic-bezier(.16,1,.3,1),opacity .5s ease}
 .srv-reels img{will-change:auto}.srv-reels>div{overflow:hidden}
 @media(prefers-reduced-motion:no-preference){
-  .srv-head h1,.srv-index li,.nl-hero h1,.nl-hero__foot{animation:arrive 1.1s cubic-bezier(.16,1,.3,1) both}
+  .srv-head h1,.srv-index li,.nl-hero h1,.nl-hero__foot,.jr-hero h1,.jr-hero p,.cx-intro>*,.cx-channels,.cx-form{animation:arrive 1.1s cubic-bezier(.16,1,.3,1) both}
   .srv-index li:nth-child(1){animation-delay:.1s}.srv-index li:nth-child(2){animation-delay:.2s}.srv-index li:nth-child(3){animation-delay:.3s}
+  .jr-hero p,.cx-intro>:nth-child(3){animation-delay:.14s}.cx-intro>:nth-child(4){animation-delay:.22s}.cx-channels{animation-delay:.3s}.cx-form{animation-delay:.18s}
   .nl-hero h1{animation-duration:1.6s;animation-delay:.35s}.nl-hero__foot{animation-delay:.75s}
 }
 @keyframes arrive{from{opacity:0;transform:translateY(44px)}}
 @media print{.in-wait,.in-wait .in-item{opacity:1!important;transform:none!important}}
+
+/* ===== Contact (29/12) : les couleurs de l'accueil. Panneau braise comme « Parlons de votre projet », formulaire ivoire. ===== */
+.page-contact .site-header.fab-header:not(.is-docked){color:var(--paper);--fnb-dot:var(--ember-soft)}
+.page-contact main.cx-page{display:flow-root}
+.page-contact .cx-page .cx-composer{margin:8px 8px 0;padding-left:calc(var(--page) - 8px);padding-right:calc(var(--page) - 8px);padding-bottom:clamp(56px,6vw,96px);border-radius:28px;color:var(--paper);background:#5a0d06}
+.page-contact .cx-bg{inset:-6%;background:linear-gradient(180deg,rgba(30,3,2,.8),transparent 26%),linear-gradient(90deg,rgba(40,4,2,.62),rgba(40,4,2,.12) 60%),url(/assets/da/texture-wide.webp) center/cover;-webkit-mask-image:none;mask-image:none;animation:cxEmber 40s ease-in-out infinite alternate}
+.page-contact .cx-bg i{display:none}
+@keyframes cxEmber{to{transform:scale(1.12) translate(1.5%,-1.5%)}}
+.cx-page .cx-intro h1{font-weight:500;line-height:.92}.cx-page .cx-intro h1 em,.cx-page .cx-intro .eyebrow{color:var(--paper)}
+.cx-page .cx-intro>p{color:rgba(240,235,226,.88)}
+.cx-page .cx-promise{border-color:rgba(240,235,226,.28)}.cx-page .cx-promise li+li{border-color:rgba(240,235,226,.28)}
+.cx-page .cx-promise b{color:var(--paper)}.cx-page .cx-promise span,.cx-page .cx-channels__label,.cx-page .cx-channel small{color:rgba(240,235,226,.82)}
+.cx-page .cx-channel{color:var(--paper);background:rgba(30,4,2,.34);border-color:rgba(240,235,226,.2);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.cx-page .cx-channel>i{background:rgba(240,235,226,.14);color:var(--paper)}
+.cx-page .cx-channel:hover{background:rgba(30,4,2,.6)}.cx-page .cx-channel:hover>i,.cx-page .cx-channel.is-copied>i{background:var(--paper);color:var(--ink)}
+.cx-page .cx-channel.is-copied small,.cx-page .cx-channels__status{color:var(--paper)}
+.cx-page .cx-channel:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+.cx-page .cx-form{border:0;border-radius:28px;background:var(--paper);color:var(--ink);box-shadow:0 34px 100px rgba(20,2,0,.34);-webkit-backdrop-filter:none;backdrop-filter:none}
+.cx-page .cx-intents button,.cx-page .cx-form .contact-message textarea,.cx-page .cx-form .contact-fields label{border-color:rgba(8,7,6,.1);background:rgba(255,255,255,.62);box-shadow:none}
+.cx-page .cx-intents button:hover{background:#fff;border-color:rgba(204,70,12,.4)}
+.cx-page .cx-intents button.is-active{background:var(--ink);border-color:var(--ink);box-shadow:none}
+.cx-page .cx-intents button.is-active strong{color:var(--paper)}.cx-page .cx-intents button.is-active small{color:rgba(240,235,226,.78)}
+.cx-page .cx-submit .button{box-shadow:none}
+.cx-form.has-offer .cx-picked{border-color:rgba(8,7,6,.14);background:rgba(255,255,255,.62)}
+.page-contact .cx-proof{margin:8px 8px 0;border-radius:28px;background:#f4efe7;box-shadow:none}
+.cx-page .cx-proof__title{font-weight:500}
+.cx-page .cx-proof__card{border-color:rgba(8,7,6,.06);border-radius:22px;background:rgba(255,255,255,.8);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+@media(max-width:760px){.page-contact .cx-page .cx-composer{margin:6px 6px 0;padding-left:10px;padding-right:10px;padding-bottom:20px;border-radius:22px}.page-contact .cx-proof{margin:6px 6px 0;border-radius:22px}.cx-page .cx-form{border-radius:20px}.cx-page .cx-form__hook{font-size:clamp(22px,6.7vw,28px)}}
+@media(prefers-reduced-motion:reduce){.page-contact .cx-bg{animation:none}}
