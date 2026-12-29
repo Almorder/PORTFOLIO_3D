@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { homePage, workPage, projectPage, projectPages, filmPages, servicesPage, aboutPage, journalPage, contactPage, legalPage, privacyPage, cookiesPage, cgvPage, withdrawalPage, notFoundPage, adminPage } from '../templates/pages.mjs';
+import { essaiArcPage } from '../templates/essai.mjs';
 import { site } from '../content/site.mjs';
 
 const root=new URL('../',import.meta.url).pathname;
@@ -27,6 +28,7 @@ const pages = new Map([
   ['cgv/index.html',cgvPage()],
   ['retractation/index.html',withdrawalPage()],
   ['admin/index.html',adminPage()],
+  ['essai-arc/index.html',essaiArcPage()],
   ['404/index.html',notFoundPage()],
   ['404.html',notFoundPage()]
 ]);
