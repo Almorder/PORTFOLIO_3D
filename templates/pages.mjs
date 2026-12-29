@@ -310,7 +310,7 @@ export function homePage(){
       <div class="ring-section__head motion-reveal"><h2 id="ring-title">Comment je travaille.</h2></div>
       <div class="ring motion-reveal">
         <div class="ring__figure">
-          <div class="orb" role="img" aria-label="Trois façons de travailler : comprendre, choisir, tenir le fil"><div class="orb__spin" data-orb-spin><span class="orb__glow"></span><span class="orb__body"></span><span class="orb__rim"></span></div><span class="ring__arc orb__dot" data-ring-arc="0" style="left:85.36%;top:14.64%"></span><span class="ring__arc orb__dot" data-ring-arc="1" style="left:62.94%;top:98.30%"></span><span class="ring__arc orb__dot" data-ring-arc="2" style="left:1.70%;top:37.06%"></span></div>
+          <div class="orb" role="img" aria-label="Trois façons de travailler : comprendre, choisir, tenir le fil"><div class="orb__spin" data-orb-spin><span class="orb__glow"></span></div><div class="orb__scene" aria-hidden="true">${['comprendre','choisir','tenir'].map((n,i)=>`<img src="/assets/orb/${n}.webp" alt="" width="900" height="900" loading="lazy" decoding="async" data-orb-scene${i===0?' class="is-active"':''}>`).join('')}</div><div class="orb__spin orb__light" data-orb-spin><span class="orb__body"></span><span class="orb__rim"></span></div><span class="ring__arc orb__dot" data-ring-arc="0" style="left:85.36%;top:14.64%"></span><span class="ring__arc orb__dot" data-ring-arc="1" style="left:62.94%;top:98.30%"></span><span class="ring__arc orb__dot" data-ring-arc="2" style="left:1.70%;top:37.06%"></span></div>
           <div class="ring__center" aria-hidden="true"><span data-ring-count>1</span><small data-ring-name>Comprendre</small></div>
         </div>
         <div class="ring__side">
@@ -321,7 +321,7 @@ export function homePage(){
     </section>
 
     <section class="v16-proof" aria-labelledby="v16-proof-title">
-      <header class="v16-proof__head motion-reveal"><span class="fab-dot-label">Datas utiles</span><h2 id="v16-proof-title">Quelques chiffres pour situer ma pratique.</h2></header>
+      <header class="v16-proof__head motion-reveal"><h2 id="v16-proof-title">Quelques chiffres pour situer ma pratique.</h2></header>
       ${animatedStats(stats,{theme:'light',layout:'grid',replay:true,animation:'blur'})}
     </section>
 

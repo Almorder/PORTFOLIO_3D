@@ -907,7 +907,8 @@ $$('[data-ring]').forEach(ring=>{
   const select=index=>{
     arcs.forEach((arc,i)=>arc.classList.toggle('is-active',i===index));
     // La lumière de l'orbe tourne vers l'étape choisie (comme une éclipse).
-    const spin=$('[data-orb-spin]',ring); if(spin) spin.style.setProperty('--a',`${[45,165,285][index]}deg`);
+    $$('[data-orb-spin]',ring).forEach(spin=>spin.style.setProperty('--a',`${[45,165,285][index]}deg`));
+    $$('[data-orb-scene]',ring).forEach((scene,i)=>scene.classList.toggle('is-active',i===index));
     steps.forEach((step,i)=>step.setAttribute('aria-pressed',String(i===index)));
     panels.forEach((panel,i)=>panel.classList.toggle('is-active',i===index));
     if(count) count.textContent=String(index+1);
@@ -916,6 +917,18 @@ $$('[data-ring]').forEach(ring=>{
   arcs.forEach((arc,i)=>{arc.addEventListener('pointerenter',()=>select(i));arc.addEventListener('click',()=>select(i));});
   steps.forEach((step,i)=>{step.addEventListener('click',()=>select(i));step.addEventListener('pointerenter',()=>select(i));step.addEventListener('focus',()=>select(i));});
   select(0);
+});
+
+// Accueil : dans les sections sombres, la lumière braise suit la souris. Au doigt ou avec les animations réduites, elle reste
+// à sa place. Un seul calque déplacé (transform), et seulement pour la section à l'écran.
+if(document.body.classList.contains('page-home')) $$('.wedding-wall,.focus-text__stage,.ring-section,.v16-testimonials').forEach(section=>{
+  const lamp=document.createElement('i'); lamp.className='lamp'; lamp.setAttribute('aria-hidden','true'); section.prepend(lamp);
+  if(reduced||!matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  let x=.5,y=.62,tx=x,ty=y,raf=0;
+  const step=()=>{ x+=(tx-x)*.07; y+=(ty-y)*.07; lamp.style.transform=`translate3d(${(x-.5)*section.clientWidth}px,${(y-.5)*section.clientHeight}px,0)`; raf=Math.abs(tx-x)+Math.abs(ty-y)>.0008?requestAnimationFrame(step):0; };
+  const aim=(a,b)=>{ tx=a; ty=b; raf||=requestAnimationFrame(step); };
+  section.addEventListener('pointermove',e=>{ const b=section.getBoundingClientRect(); aim((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height); },{passive:true});
+  section.addEventListener('pointerleave',()=>aim(.5,.62)); step();
 });
 
 // Image d'attente du héros : si la grande vignette n'existe pas, on prend la vignette standard.
