@@ -1525,6 +1525,17 @@ if('IntersectionObserver' in window && !reduced){
   revealTargets.forEach(el=>io.observe(el));
 }
 
+// Services et À propos : chaque section arrive en montant, puis ses éléments (sélecteurs dans data-in) l'un après l'autre.
+// Les classes sont posées ici, donc rien n'est caché sans JavaScript, et retirées une fois l'arrivée finie.
+if('IntersectionObserver' in window && !reduced){
+  const io=new IntersectionObserver(entries=>entries.forEach(({isIntersecting,target})=>{
+    if(!isIntersecting) return;
+    io.unobserve(target); target.classList.add('is-in');
+    setTimeout(()=>{ target.classList.remove('in-wait','is-in'); $$('.in-item',target).forEach(x=>x.classList.remove('in-item')); },2600);
+  }),{rootMargin:'0px 0px -14% 0px'});
+  $$('[data-in]').forEach(el=>{ $$(el.dataset.in,el).forEach((x,i)=>{ x.classList.add('in-item'); x.style.setProperty('--n',i); }); el.classList.add('in-wait'); io.observe(el); });
+}
+
 // Animated Stats Pro: independent implementation of the public behaviour: scroll trigger,
 // easeOutExpo, stagger, replay, decimal support and Blur / Slide / Fade / Scale entrance styles.
 $$('[data-animated-stats]').forEach(section=>{
@@ -1898,22 +1909,41 @@ if(srv){
   }
 }
 
-// À propos : la lumière suit la souris ou le doigt sur le portrait. Sans WebGL, le portrait reste affiché, fondu dans le noir.
+// À propos : un vrai éclairage. Le relief du portrait (nolan-relief.webp : orientation des surfaces et contour, calculés
+// une fois depuis la photo) permet à la lumière de tourner autour du visage ; la photo elle-même ne bouge jamais.
+// La lueur reste derrière lui. Sans WebGL ou sans relief, le portrait fixe reste affiché, fondu dans le noir.
 const light=$('[data-nolan-light]');
 if(light){
-  const img=$('img',light), canvas=$('canvas',light);
+  const img=$('img',light), canvas=$('canvas',light), relief=new Image();
   const start=()=>{
     const gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'});
-    if(!gl||!img.naturalWidth) return;
+    if(!gl) return;
     const prog=gl.createProgram();
-    for(const [type,code] of [[gl.VERTEX_SHADER,`attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}`],[gl.FRAGMENT_SHADER,`precision highp float;varying vec2 u;uniform sampler2D F;uniform vec2 r;uniform vec2 l;uniform float t,on,ar;
-float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){vec2 a=vec2(r.x/r.y,1.);vec2 q=vec2((u.x-.5)*a.x,u.y);vec2 uv=vec2(q.x/ar+.5,u.y);
-vec3 c=texture2D(F,clamp(uv,0.,1.)).rgb;float in_=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*smoothstep(0.,.13,uv.x)*smoothstep(1.,.87,uv.x)*smoothstep(0.,.3,uv.y);
-float lx=(l.x-.5)*a.x;float ld=length((q-vec2(lx*.8,mix(.56,.72,l.y)))/vec2(.42,.62));float lit=.42+1.05*exp(-ld*ld);float side=1.+(q.x*lx>0.?1.:-1.)*min(abs(q.x)*abs(lx)*4.5,.42);
-c*=in_*lit*side*on;c*=mix(vec3(1.),vec3(1.09,1.,.88),exp(-ld));
-float y=1.12-u.y,cx=(q.x-lx*(.25+y*.75)),w=.025+y*.23;float b=exp(-pow(cx/w,2.))*(.26*exp(-y*1.5))*(.72+.45*ns(vec2(q.x*5.+t*.05,u.y*4.-t*.09)));vec2 g=q*46.+vec2(t*.18,-t*.32);float du=smoothstep(.986,1.,h(floor(g)))*smoothstep(.34,.0,length(fract(g)-.5))*exp(-pow(cx/(w*1.2),2.))*.55;
-c+=(vec3(1.,.83,.64)*b+vec3(1.,.9,.75)*du*exp(-y*.9))*on;c+=vec3(1.,.72,.48)*.11*exp(-dot(q-vec2(lx,l.y),q-vec2(lx,l.y))/.11)*on;c+=(h(u*r+t)-.5)*.018;gl_FragColor=vec4(max(c,vec3(.018,.013,.01)),1.);}`]]){
+    for(const [type,code] of [[gl.VERTEX_SHADER,`attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}`],[gl.FRAGMENT_SHADER,`precision highp float;
+varying vec2 u;uniform sampler2D F,N;uniform vec2 r,l;uniform float t,on,ar;
+float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
+void main(){
+  float w=r.x/r.y;vec2 q=vec2((u.x-.5)*w,u.y),uv=vec2(q.x/ar+.5,u.y),L=vec2((l.x-.5)*w,l.y);
+  vec2 k=clamp(uv,0.,1.);vec3 ph=pow(texture2D(F,k).rgb,vec3(2.2)),n=texture2D(N,k).rgb;
+  float inside=step(0.,uv.x)*step(uv.x,1.);
+  float edge=inside*smoothstep(0.,.16,uv.x)*smoothstep(1.,.84,uv.x)*smoothstep(0.,.3,uv.y);
+  float body=smoothstep(.47,.62,n.b)*edge,near=smoothstep(0.,.42,n.b);
+  vec3 nor=vec3(n.rg*2.-1.,0.);nor.z=sqrt(max(.02,1.-dot(nor.xy,nor.xy)));
+  vec3 d=vec3(L-q,.23);float len=length(d);d/=len;
+  float fall=1./(1.+len*len*2.6),dif=max(0.,(dot(nor,d)+.05)/1.05);dif=mix(.3,dif*mix(.4,1.,dif),body);
+  float lum=dot(ph,vec3(.3,.6,.1));
+  vec3 warm=vec3(1.,.8,.6),c=ph*(vec3(.15,.145,.16)+warm*dif*fall*7.4);
+  float grz=pow(1.-nor.z,2.),tow=max(0.,dot(normalize(nor.xy+1e-4),normalize(L-q+1e-4)));
+  c+=vec3(1.,.5,.22)*grz*tow*fall*(.035+lum*2.2)*body;
+  vec3 hv=normalize(d+vec3(0.,0.,1.));c+=warm*pow(max(0.,dot(nor,hv)),34.)*fall*(lum*.9+.004)*.8*body;
+  c*=edge*mix(.1,1.,near);
+  float g=dot(q-L,q-L);
+  vec3 glow=vec3(.2,.078,.03)*exp(-g*15.)*.3+vec3(.085,.02,.007)*exp(-g*2.6)*.2;
+  c+=glow*(1.-body)*smoothstep(0.,.3,u.y);
+  c*=on;c=1.-exp(-c*1.5);c=pow(c,vec3(1./2.2));
+  c+=(h(gl_FragCoord.xy+fract(t)*61.)-.5)*.02;
+  gl_FragColor=vec4(max(c,vec3(.018,.014,.011)),1.);
+}`]]){
       const sh=gl.createShader(type); gl.shaderSource(sh,code); gl.compileShader(sh); gl.attachShader(prog,sh);
     }
     gl.linkProgram(prog);
@@ -1922,18 +1952,23 @@ c+=(vec3(1.,.83,.64)*b+vec3(1.,.9,.75)*du*exp(-y*.9))*on;c+=vec3(1.,.72,.48)*.11
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const at=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
-    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
-    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
-    for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+    [['F',img],['N',relief]].forEach(([name,source],i)=>{
+      gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,source);
+      for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+      gl.uniform1i(gl.getUniformLocation(prog,name),i);
+    });
     const u=Object.fromEntries(['r','l','t','on','ar'].map(n=>[n,gl.getUniformLocation(prog,n)]));
-    let x=.5,y=.6,tx=null,ty=.6,on=reduced?1:.25,last=0,raf=0,seen=false,lost=false;
+    // Au repos, la lumière passe lentement d'un côté à l'autre du visage ; à l'arrivée, elle descend et s'allume.
+    const rest=t=>reduced?[.4,.78]:[.5+Math.sin(t*.42)*.17,.74+Math.sin(t*.31+1)*.07];
+    let x=.42,y=1.15,tx=null,ty=0,on=reduced?1:0,last=0,raf=0,seen=false,lost=false;
     const draw=now=>{
       raf=0; if(lost) return;
-      const dt=Math.min(.05,(now-last)/1000||0), t=now/1000; last=now;
-      on+=(1-on)*Math.min(1,dt*1.8);
-      x+=((tx??(reduced?.5:.5+Math.sin(t*.45)*.2))-x)*.05; y+=((tx===null?.6:ty)-y)*.05;
-      const d=Math.min(devicePixelRatio||1,1.5), w=Math.round(canvas.clientWidth*d), h=Math.round(canvas.clientHeight*d);
+      const dt=Math.min(.05,(now-last)/1000||0), t=now/1000, follow=1-Math.exp(-dt*(tx===null?1.7:5.5)); last=now;
+      const [rx,ry]=rest(t); if(reduced){ x=rx; y=ry; } else { x+=((tx??rx)-x)*follow; y+=((tx===null?ry:ty)-y)*follow; }
+      on+=(1-on)*(1-Math.exp(-dt*1.9));
+      const d=Math.min(devicePixelRatio||1,2), w=Math.round(canvas.clientWidth*d), h=Math.round(canvas.clientHeight*d);
       if(canvas.width!==w||canvas.height!==h){ canvas.width=w; canvas.height=h; }
       gl.viewport(0,0,w,h); gl.uniform2f(u.r,w,h); gl.uniform2f(u.l,x,y); gl.uniform1f(u.t,reduced?0:t%600); gl.uniform1f(u.on,on); gl.uniform1f(u.ar,img.naturalWidth/img.naturalHeight);
       gl.drawArrays(gl.TRIANGLES,0,3);
@@ -1946,13 +1981,15 @@ c+=(vec3(1.,.83,.64)*b+vec3(1.,.9,.75)*du*exp(-y*.9))*on;c+=vec3(1.,.72,.48)*.11
       const aim=(cx,cy)=>{ const b=canvas.getBoundingClientRect(); tx=Math.max(0,Math.min(1,(cx-b.left)/b.width)); ty=Math.max(0,Math.min(1,1-(cy-b.top)/b.height)); };
       addEventListener('pointermove',e=>{ if(e.pointerType!=='touch') aim(e.clientX,e.clientY); },{passive:true});
       for(const n of ['touchstart','touchmove']) addEventListener(n,e=>aim(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
+      addEventListener('touchend',()=>{ tx=null; },{passive:true});
       document.documentElement.addEventListener('pointerleave',()=>{ tx=null; });
     }
     canvas.addEventListener('webglcontextlost',()=>{ lost=true; light.classList.remove('is-lit'); });
     new IntersectionObserver(([e])=>{ seen=e.isIntersecting; if(seen){ last=performance.now(); go(); } }).observe(light);
     addEventListener('resize',go,{passive:true});
   };
-  if(img.complete) start(); else img.addEventListener('load',start,{once:true});
+  relief.src=light.dataset.relief;
+  Promise.all([img.decode(),relief.decode()]).then(start).catch(()=>{});
 }
 
 startLoops();

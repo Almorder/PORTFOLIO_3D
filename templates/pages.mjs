@@ -536,9 +536,9 @@ export function servicesPage(){
   // Ouverture : une image par chapitre. Sans contenu publié, la liste des prix suffit.
   const doors=[svPhoto('944fffcc'),svPhoto('295cd014'),svReel(svPost('DXb1EngoSjI'))||reels[0]], pictured=doors.every(Boolean);
   const index=[['mariage','Mariage',wed],['demande-en-mariage','Demande en mariage',ask],['realisation','Restaurants et marques',content]];
-  const chapter=({id,cls='',offer,name,kind,title,line,media,quote='',facts,inner=''})=>`<section class="srv-ch${cls}" id="${id}" ${svChapter(offer,name)}>
+  const chapter=({id,cls='',offer,name,kind,title,line,media,quote='',facts,inner=''})=>`<section class="srv-ch${cls}" id="${id}" ${svChapter(offer,name)} data-in=".srv-kind,h2,.srv-line,.srv-quote,.srv-offer">
         ${media}
-        <div class="srv-txt"${inner}><div><p class="srv-kind">${kind}</p><h2>${title}</h2><p class="srv-line">${esc(line)}</p></div>${quote}<div class="srv-offer">${svFacts(facts)}<div class="srv-foot">${svBig(offer)}${svGo(offer)}</div><p class="srv-reply">${esc(site.responseTime)}</p></div></div>
+        <div class="srv-txt"${inner}><div><p class="srv-kind">${kind}</p><h2>${title}</h2><p class="srv-line">${esc(line)}</p></div>${quote}<div class="srv-offer">${svFacts(facts)}<div class="srv-foot">${svBig(offer)}<div class="srv-ask">${svGo(offer)}<p class="srv-reply">${esc(site.responseTime)}</p></div></div></div></div>
       </section>`;
   const tile=(id,cls,name,text,o,img='')=>`<article class="srv-tile${cls}" id="${id}">${img}<h3>${esc(name)}</h3><p>${esc(text)}</p><div class="srv-foot"><strong>${esc(svPrice(o))}</strong>${svGo(o,' srv-go--quiet')}</div></article>`;
   return head({title:'Vidéaste mariage et film de marque : tarifs | Nolan Arc',description:'Nolan Ribeiro, vidéaste : film de mariage dès 1 500 €, demande dès 250 €, contenu et direction artistique dès 200 €, stratégie de marque à 89 € / h.',path:'/services/',extraSchema:faqSchema(faqs,'/services/'),bodyClass:'page-services page-fabrica page-v16 page-srv'}) + header('/services/') + `<main id="main-content" class="srv-page">
@@ -554,19 +554,19 @@ export function servicesPage(){
         media:ring?`<div class="srv-media">${svImg(ring,'(max-width: 900px) 100vw, 50vw')}</div>`:''})}
       ${chapter({id:'realisation',cls:reels.length?' srv-ch--reels':' srv-ch--text',offer:content,name:'Restaurants et marques',kind:'Restaurants et marques',title:'On vous voit d’abord sur un téléphone.',line:'Je tourne et je monte votre réel de A à Z, jusqu’à la publication.',facts:pricingDetails.contenu.varies,inner:' id="offre-contenu"',
         media:reels.length?`<div class="srv-reels"><div>${reels.map(t=>svImg(t,'(max-width: 900px) 33vw, 20vw')).join('')}</div>${catalogCount('reseaux-sociaux')?svMore(catalogHref('reseaux-sociaux'),'Voir les réalisations'):''}</div>`:''})}
-      <section class="srv-also" aria-labelledby="srv-also-title">
+      <section class="srv-also" aria-labelledby="srv-also-title" data-in="h2,.srv-tile,.srv-notes">
         <h2 id="srv-also-title">Je fais aussi<span class="title-dot">.</span></h2>
         <div class="srv-tiles">
           ${tile('offre-film',' srv-tile--big','Film de marque, court métrage','On cadre l’idée ensemble, puis je vous fais un devis.',svOffer('film'),`<img src="${esc(bolPoster)}" alt="${esc(`${bol.title}, image de la vidéo`)}" width="1280" height="720" loading="lazy" decoding="async">`)}
           ${tile('direction-artistique','','Direction artistique','Créer, corriger ou harmoniser votre image.',svOffer('direction'),'<img src="/assets/work/plan-lac.webp" alt="Un lac au petit matin, de la série Fragments d’ailleurs" width="1500" height="1000" loading="lazy" decoding="async">')}
           ${tile('strategie-de-marque',' srv-tile--ember','Stratégie de marque','Une heure pour auditer, prioriser et décider.',svOffer('strategie'))}
         </div>
-        <p class="srv-reply">${esc(site.responseTime)}</p>
-        <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p>
+        <div class="srv-notes"><p class="srv-reply">${esc(site.responseTime)}</p>
+        <p class="srv-terms">${esc(pricingCommon[0])}. <a href="/cgv/">Conditions générales de vente</a></p></div>
       </section>
     </div>
 
-    <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title">
+    <section class="srv-faq" id="faq-services" aria-labelledby="srv-faq-title" data-in="h2,div>p,.srv-q">
       <div><h2 id="srv-faq-title">FAQ<span class="title-dot">.</span></h2><p>Au cas où une question vous passe par la tête.</p></div>
       ${faqs.map(f=>`<details class="srv-q"><summary>${esc(f.question)}<i aria-hidden="true"></i></summary><div class="srv-a"><p>${esc(f.answer)}</p></div></details>`).join('\n      ')}
     </section>
@@ -593,28 +593,26 @@ export function aboutPage(){
   const couple = shot(it=>it.kind==='photo'&&it.cats.includes('mariage')), car = shot(it=>it.title==='Polestar 3'), boxer = shot(it=>it.title==='Boxing Reel'), jersey = shot(it=>it.title==='Mint Jersey');
   const step = (fig,title,text) => `<li>${fig}<h3>${title}</h3><p>${text}</p></li>`;
   return head({title:'À propos de Nolan Ribeiro, vidéaste et photographe | Nolan Arc',description:'Nolan Ribeiro, vidéaste, photographe, réalisateur et directeur artistique derrière Nolan Arc : parcours, pratique de la vidéo depuis 2022 et manière de travailler.',path:'/a-propos/',extraSchema:[{ '@type':'AboutPage', '@id':`${site.domain}/a-propos/#about`, url:`${site.domain}/a-propos/`, mainEntity:{ '@id':`${site.domain}/#nolan` } }],bodyClass:'page-about page-fabrica page-v17'}) + header('/a-propos/') + `<main id="main-content" class="v17-about-page">
-    <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light>
+    <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light data-relief="/assets/nolan-relief.webp">
       <figure class="v17-about-portrait"><img src="/assets/nolan-portrait.jpg" alt="Portrait de Nolan Ribeiro" width="1023" height="1537" fetchpriority="high" data-nolan-portrait><canvas aria-hidden="true"></canvas></figure>
       <h1>Je m’appelle Nolan.</h1>
       <div class="nl-hero__foot"><p>Vidéaste, photographe, réalisateur</p><div class="nl-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
     </section>
 
-    <section class="v17-about-origin motion-reveal"><h2>Pourquoi <em>Nolan Arc&nbsp;?</em></h2><div><p>Je m’appelle Nolan Ribeiro. «&nbsp;Arc&nbsp;», c’est parce qu’une vie, c’est comme une série&nbsp;: il y a plusieurs chapitres, des bons et des moins bons. Dans une série, on appelle ça des arcs.</p><p>On ne choisit pas toujours ce qui nous arrive. Par contre, on peut faire avec, et faire ce qu’il faut pour avancer. C’est comme ça que je vis, et c’est comme ça que je travaille.</p></div></section>
-
     <div class="v17-about-turn">
-      <article class="ab-tile ab-tile--wide motion-reveal"><img src="/assets/work/plan-marche-s.webp" srcset="/assets/work/plan-marche-s.webp 1000w, /assets/work/plan-marche.webp 1920w" sizes="100vw" alt="Les mariés marchent sur les pavés, la traîne de la robe derrière eux" width="1000" height="563" loading="lazy" decoding="async"><h2>Je filme depuis 2022.</h2><p>Depuis, j’ai fait plus de cinquante vidéos&nbsp;: des mariages, des demandes en mariage, et des vidéos pour des marques.</p></article>
-      <article class="ab-tile motion-reveal"><img src="/assets/work/cam-autour.webp" alt="Les mariés front contre front devant les arches de pierre du château" width="1920" height="1080" loading="lazy" decoding="async"><h2>Restez comme vous êtes.</h2><p>Pas besoin de savoir poser devant une caméra. Je vous guide si vous en avez besoin, et je filme ce qui se passe vraiment.</p></article>
-      <article class="ab-tile v17-about-lenses motion-reveal">${aboutFigure(car,'ab-tile__fig','(max-width: 760px) 100vw, 50vw')}<h2>J’aide aussi les marques.</h2><p>Une marque, c’est comme une personne&nbsp;: elle a un style. J’aide à choisir les couleurs, les photos et les mots pour que tout aille ensemble. On appelle ça la direction artistique.</p></article>
+      <article class="ab-tile ab-tile--wide v17-about-origin" data-in="h2,p"><img src="/assets/work/plan-marche-s.webp" srcset="/assets/work/plan-marche-s.webp 1000w, /assets/work/plan-marche.webp 1920w" sizes="100vw" alt="Les mariés marchent sur les pavés, la traîne de la robe derrière eux" width="1000" height="563" loading="lazy" decoding="async"><h2>Je filme depuis 2022.</h2><p>Moi, c’est Nolan Ribeiro. J’ai déjà fait plus de cinquante vidéos, pour des mariages, des demandes en mariage et des marques.</p></article>
+      <article class="ab-tile" data-in="h2,p"><img src="/assets/work/cam-autour.webp" alt="Les mariés front contre front devant les arches de pierre du château" width="1920" height="1080" loading="lazy" decoding="async"><h2>Restez comme vous êtes.</h2><p>Pas besoin de savoir poser devant une caméra. Je vous guide si vous en avez besoin, et je filme ce qui se passe vraiment.</p></article>
+      <article class="ab-tile v17-about-lenses" data-in="h2,p">${aboutFigure(car,'ab-tile__fig','(max-width: 760px) 100vw, 50vw')}<h2>J’aide aussi les marques.</h2><p>Je les aide à choisir leurs couleurs, leurs photos et leurs mots, pour que tout aille bien ensemble. C’est ce qu’on appelle la direction artistique.</p></article>
     </div>
 
-    <section class="v17-about-curiosity ab-steps" aria-labelledby="ab-steps-title"><h2 id="ab-steps-title">Comment ça se passe <em>avec moi&nbsp;?</em></h2><ol tabindex="0" aria-label="Les quatre étapes">
+    <section class="v17-about-curiosity ab-steps" aria-labelledby="ab-steps-title" data-in="h2,li"><h2 id="ab-steps-title">Comment ça se passe <em>avec moi&nbsp;?</em></h2><ol tabindex="0" aria-label="Les quatre étapes">
       ${step(aboutFigure(couple,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'On parle d’abord.','Vous me racontez ce que vous voulez. Je pose des questions jusqu’à bien comprendre.')}
       ${step('<figure class="ab-steps__fig"><img src="/assets/work/cam-miroir.webp" alt="Un homme en costume de dos, son reflet dans un grand miroir" width="1080" height="1350" loading="lazy" decoding="async"></figure>','Je prépare tout.','Le lieu, la lumière, le matériel. Le jour du tournage, si quelque chose change, je sais quoi faire.')}
       ${step(aboutFigure(boxer,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'Je filme.','Vous profitez du moment. Moi, je m’occupe des images.')}
       ${step(aboutFigure(jersey,'ab-steps__fig','(max-width: 760px) 74vw, 24vw'),'Je vous envoie la vidéo.','Je choisis les meilleurs passages, je les assemble et j’ajoute la musique. Vous la recevez en 1 mois et demi maximum.')}
     </ol></section>
 
-    ${testimonials[0]?`<section class="v17-about-proof motion-reveal${testimonials[0].image?' has-photo':''}">${testimonials[0].image?`<img src="${esc(testimonials[0].image.src)}" alt="" width="${testimonials[0].image.width}" height="${testimonials[0].image.height}" loading="lazy" decoding="async">`:''}<small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
+    ${testimonials[0]?`<section data-in="img,blockquote,blockquote+span" class="v17-about-proof${testimonials[0].image?' has-photo':''}">${testimonials[0].image?`<img src="${esc(testimonials[0].image.src)}" alt="" width="${testimonials[0].image.width}" height="${testimonials[0].image.height}" loading="lazy" decoding="async">`:''}<small>Vu de l’extérieur</small><blockquote>« ${esc(testimonials[0].quote)} »</blockquote><span>${esc([testimonials[0].name,testimonials[0].role].filter(Boolean).join(' · '))}</span></section>`:''}
     ${contactCta('Un projet <em>en tête&nbsp;?</em>',`Écrivez-moi, même si votre idée n’est pas encore claire. ${esc(site.responseTime)}.`,'/work/','Voir le Work')}
   </main>` + footer();
 }
