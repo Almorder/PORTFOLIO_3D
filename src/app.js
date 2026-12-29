@@ -1910,30 +1910,30 @@ if(srv){
 
 // À propos : un projecteur de scène. Il est accroché en haut, là où se trouve la vraie lampe de la photo, et se tourne vers
 // la souris ou le doigt. Il éclaire la photo sans jamais la redessiner : mêmes ombres, même visage, plus ou moins de lumière.
-// nolan-contour.webp (silhouette) sert seulement à garder le faisceau derrière lui. Sans WebGL, le portrait fixe reste affiché.
+// La photo reste entière, fond compris : aucun détourage. Sans WebGL, le portrait fixe reste affiché.
 const light=$('[data-nolan-light]');
 if(light){
-  const img=$('img',light), canvas=$('canvas',light), contour=new Image();
+  const img=$('img',light), canvas=$('canvas',light);
   const start=()=>{
     const gl=canvas.getContext('webgl',{antialias:false,alpha:false,powerPreference:'low-power'});
     if(!gl) return;
     const prog=gl.createProgram();
     for(const [type,code] of [[gl.VERTEX_SHADER,`attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0,1);}`],[gl.FRAGMENT_SHADER,`precision highp float;
-varying vec2 u;uniform sampler2D F,N;uniform vec2 r,l;uniform float t,on,ar;
+varying vec2 u;uniform sampler2D F;uniform vec2 r,l;uniform float t,on,ar;
 float h(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
 void main(){
   float w=r.x/r.y;vec2 q=vec2((u.x-.5)*w,u.y),uv=vec2(q.x/ar+.5,u.y),L=vec2((l.x-.5)*w,l.y);
-  vec2 k=clamp(uv,0.,1.);vec3 ph=pow(texture2D(F,k).rgb,vec3(2.2)),n=texture2D(N,k).rgb;
-  float edge=step(0.,uv.x)*step(uv.x,1.)*smoothstep(0.,.16,uv.x)*smoothstep(1.,.84,uv.x)*smoothstep(0.,.3,uv.y);
-  float body=smoothstep(.45,.6,n.b)*edge,near=smoothstep(0.,.42,n.b);
+  vec2 k=clamp(uv,0.,1.);vec3 ph=pow(texture2D(F,k).rgb,vec3(2.2));
+  float edge=step(0.,uv.x)*step(uv.x,1.)*smoothstep(0.,.24,uv.x)*smoothstep(1.,.76,uv.x)*smoothstep(0.,.3,uv.y);
   vec2 S=vec2(.1*ar,1.16),ax=normalize(L-S),v=q-S;
   float along=dot(v,ax),off=abs(v.x*ax.y-v.y*ax.x),wide=.07+max(along,0.)*.34;
   float beam=exp(-pow(off/wide,2.)*1.5)*smoothstep(0.,.12,along);
   vec2 k2=(q-L)/vec2(.34,.42);float pool=exp(-dot(k2,k2));
   float lit=beam*mix(.62,1.,pool);
-  vec3 c=ph*(.26+vec3(1.,.95,.88)*lit*1.75)*edge*mix(.12,1.,near);
-  float haze=exp(-pow(off/(wide*.72),2.)*1.7)*smoothstep(0.,.1,along)*exp(-along*1.9);
-  c+=vec3(1.,.84,.68)*haze*.075*(1.-body);
+  vec3 c=ph*(.26+vec3(1.,.95,.88)*lit*1.75)*edge;
+  float side=smoothstep(.08,.4,abs(L.x-S.x)),cone=.035+max(along,0.)*.2;
+  float haze=exp(-pow(off/cone,2.)*1.6)*smoothstep(0.,.1,along)*exp(-along*2.1)*side;
+  c+=vec3(1.,.88,.76)*haze*.07;
   c*=on*smoothstep(0.,.14,q.y);c=c*(1.+c*.12)/(1.+c*.42);c=pow(c,vec3(1./2.2));
   c+=(h(gl_FragCoord.xy+fract(t)*61.)-.5)*.02;
   gl_FragColor=vec4(max(c,vec3(.018,.014,.011)),1.);
@@ -1947,12 +1947,9 @@ void main(){
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const at=gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
-    [['F',img],['N',contour]].forEach(([name,source],i)=>{
-      gl.activeTexture(gl.TEXTURE0+i); gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,source);
-      for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
-      gl.uniform1i(gl.getUniformLocation(prog,name),i);
-    });
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,img);
+    for(const [k,v] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
     const u=Object.fromEntries(['r','l','t','on','ar'].map(n=>[n,gl.getUniformLocation(prog,n)]));
     // Au repos, le projecteur reste sur lui en bougeant à peine ; à l'arrivée, il s'allume et vient le chercher.
     const rest=t=>reduced?[.5,.6]:[.5+Math.sin(t*.4)*.045,.58+Math.sin(t*.27+1)*.03];
@@ -1982,8 +1979,7 @@ void main(){
     new IntersectionObserver(([e])=>{ seen=e.isIntersecting; if(seen){ last=performance.now(); go(); } }).observe(light);
     addEventListener('resize',go,{passive:true});
   };
-  contour.src=light.dataset.contour;
-  Promise.all([img.decode(),contour.decode()]).then(start).catch(()=>{});
+  img.decode().then(start).catch(()=>{});
 }
 
 startLoops();

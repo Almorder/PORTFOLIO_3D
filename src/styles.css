@@ -1765,7 +1765,6 @@ body.page-contact,.page-contact.page-fabrica main.cx-page{background:var(--paper
 .cx-channels__status:empty{display:none}
 
 .cx-page .cx-form{grid-area:form;padding:clamp(22px,2.8vw,38px);border-radius:34px}
-.cx-form__hook{margin:0 0 22px;font:italic 400 clamp(30px,2.7vw,42px)/1 var(--serif);letter-spacing:-.025em;color:var(--ink)}
 .cx-step{margin:0;padding:0;border:0;min-width:0}
 .cx-step+.cx-step{margin-top:16px}
 .cx-step>legend:not(.cx-visually-hidden){margin:0 0 10px;padding:0;font:700 10px/1 var(--ui);letter-spacing:.1em;text-transform:uppercase;color:rgba(8,7,6,.58)}
@@ -1899,7 +1898,6 @@ body.cx-dialog-open{overflow:hidden}
   .cx-channel strong{font-size:16px;white-space:nowrap}
   .cx-channel small,.cx-long{display:none}
   .cx-page .cx-form{padding:20px 14px;border-radius:26px}
-  .cx-form__hook{font-size:28px;margin-bottom:18px}
   .cx-page .cx-intents button{min-height:70px;padding:11px 12px}
   .cx-page .cx-form .contact-message textarea{min-height:140px;font-size:20px}
   .cx-page .cx-form .contact-fields{grid-template-columns:1fr}
@@ -2954,5 +2952,5 @@ html:not(.no-js) .v17-about-curiosity__bento article:not(.is-open) p{display:non
 .page-contact .cx-proof{margin:8px 8px 0;border-radius:28px;background:#f4efe7;box-shadow:none}
 .cx-page .cx-proof__title{font-weight:500}
 .cx-page .cx-proof__card{border-color:rgba(8,7,6,.06);border-radius:22px;background:rgba(255,255,255,.8);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
-@media(max-width:760px){.page-contact .cx-page .cx-composer{margin:6px 6px 0;padding-left:10px;padding-right:10px;padding-bottom:20px;border-radius:22px}.page-contact .cx-proof{margin:6px 6px 0;border-radius:22px}.cx-page .cx-form{border-radius:20px}.cx-page .cx-form__hook{font-size:clamp(22px,6.7vw,28px)}}
+@media(max-width:760px){.page-contact .cx-page .cx-composer{margin:6px 6px 0;padding-left:10px;padding-right:10px;padding-bottom:20px;border-radius:22px}.page-contact .cx-proof{margin:6px 6px 0;border-radius:22px}.cx-page .cx-form{border-radius:20px}}
 @media(prefers-reduced-motion:reduce){.page-contact .cx-bg{animation:none}}

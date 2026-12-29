@@ -593,7 +593,7 @@ export function aboutPage(){
   const couple = shot(it=>it.kind==='photo'&&it.cats.includes('mariage')), car = shot(it=>it.title==='Polestar 3'), boxer = shot(it=>it.title==='Boxing Reel'), jersey = shot(it=>it.title==='Mint Jersey');
   const step = (fig,title,text) => `<li>${fig}<h3>${title}</h3><p>${text}</p></li>`;
   return head({title:'À propos de Nolan Ribeiro, vidéaste et photographe | Nolan Arc',description:'Nolan Ribeiro, vidéaste, photographe, réalisateur et directeur artistique derrière Nolan Arc : parcours, pratique de la vidéo depuis 2022 et manière de travailler.',path:'/a-propos/',extraSchema:[{ '@type':'AboutPage', '@id':`${site.domain}/a-propos/#about`, url:`${site.domain}/a-propos/`, mainEntity:{ '@id':`${site.domain}/#nolan` } }],bodyClass:'page-about page-fabrica page-v17'}) + header('/a-propos/') + `<main id="main-content" class="v17-about-page">
-    <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light data-contour="/assets/nolan-contour.webp">
+    <section class="v17-about-hero nl-hero" id="nolan" data-nolan-light>
       <figure class="v17-about-portrait"><img src="/assets/nolan-portrait.jpg" alt="Portrait de Nolan Ribeiro" width="1023" height="1537" fetchpriority="high" data-nolan-portrait><canvas aria-hidden="true"></canvas></figure>
       <h1>Je m’appelle Nolan.</h1>
       <div class="nl-hero__foot"><p>Vidéaste, photographe, réalisateur</p><div class="nl-hero__links"><a href="/work/">Voir le Work ↗</a><a href="/contact/">Parler d’un projet ↗</a></div></div>
@@ -662,10 +662,9 @@ export function contactPage(){
         <a class="cx-channel cx-glass" href="${site.calendly}" target="_blank" rel="noreferrer"><i>${contactIcons.call}</i><span><strong>Appel<span class="cx-long"> de</span> 30 min</strong><small>Choisir un créneau</small></span></a>
         <p class="cx-channels__status" role="status" aria-live="polite" data-channel-status></p>
       </nav>
-      <form class="contact-form contact-form--composer cx-form cx-glass" data-contact-form data-offers="${esc(JSON.stringify(offers))}" action="https://formsubmit.co/ajax/${site.email}" method="POST" aria-labelledby="cx-form-title">
+      <form class="contact-form contact-form--composer cx-form cx-glass" data-contact-form data-offers="${esc(JSON.stringify(offers))}" action="https://formsubmit.co/ajax/${site.email}" method="POST" aria-label="Formulaire de contact">
         <input type="text" name="_honey" aria-label="Ne pas remplir" tabindex="-1" autocomplete="off" class="honeypot">
         <input type="hidden" name="_subject" value="Nouveau projet | nolanarc.com"><input type="hidden" name="_url" value="https://nolanarc.com/contact/"><input type="hidden" name="_template" value="table">
-        <h2 class="cx-form__hook" id="cx-form-title">Plus court qu’un générique de fin.</h2>
         <fieldset class="cx-step contact-intent-card"><legend>Ça concerne quoi ?</legend>
           <div class="form-intent cx-intents">${contactIntents.map(i=>`<button type="button" data-form-intent="${i.key}" aria-pressed="false"><strong>${esc(i.label)}</strong><small>${esc(i.hint)}</small></button>`).join('')}</div>
           <input type="hidden" name="type_de_projet" data-intent-input value="Autre"><input type="hidden" name="offre" data-offer-input value="">
